@@ -14,6 +14,7 @@ import { downloadBagQrPng } from '../utils/qrSticker';
 import { StatusLabel, statusSurfaceClasses } from './StatusLabel';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { DownloadPdfButton } from './DownloadPdfButton';
 import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 import { SupplierUserManagement } from './SupplierUserManagement';
 
@@ -282,6 +283,19 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                         onNotify={onNotify}
                         compact
                       />
+                      <DownloadPdfButton
+                        header={{
+                          supplierName: slip.supplierName,
+                          slipNo: slip.slipNo,
+                          vehicleNo: slip.vehicleNo,
+                          tripNo: slip.tripNo,
+                          date: slip.date,
+                        }}
+                        items={slip.items}
+                        onNotify={onNotify}
+                        variant="navy"
+                        compact
+                      />
                       <button
                         type="button"
                         onClick={() => onViewSlip(slip)}
@@ -368,6 +382,19 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                           totalQty: slip.totalQty,
                         }}
                         onNotify={onNotify}
+                        compact
+                      />
+                      <DownloadPdfButton
+                        header={{
+                          supplierName: slip.supplierName,
+                          slipNo: slip.slipNo,
+                          vehicleNo: slip.vehicleNo,
+                          tripNo: slip.tripNo,
+                          date: slip.date,
+                        }}
+                        items={slip.items}
+                        onNotify={onNotify}
+                        variant="navy"
                         compact
                       />
                       {slip.photoDataUrl && (

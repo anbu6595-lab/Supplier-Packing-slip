@@ -17,6 +17,7 @@ import { StatusLabel } from './StatusLabel';
 import { ConfirmModal } from './ConfirmModal';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { DownloadPdfButton } from './DownloadPdfButton';
 import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface ReportsTabProps {
@@ -295,6 +296,20 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         totalQty: slip.totalQty,
                       }}
                       onNotify={onNotify}
+                      compact
+                    />
+
+                    <DownloadPdfButton
+                      header={{
+                        supplierName: slip.supplierName,
+                        slipNo: slip.slipNo,
+                        vehicleNo: slip.vehicleNo,
+                        tripNo: slip.tripNo,
+                        date: slip.date,
+                      }}
+                      items={slip.items}
+                      onNotify={onNotify}
+                      variant="navy"
                       compact
                     />
 

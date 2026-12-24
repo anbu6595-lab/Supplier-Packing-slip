@@ -4,6 +4,7 @@ import { PackingSlipRecord } from '../types';
 import { generateQrDataUrl, downloadBagQrPng } from '../utils/qrSticker';
 import { PackingSlipDocument } from './PackingSlipDocument';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { DownloadPdfButton } from './DownloadPdfButton';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
@@ -82,6 +83,19 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
                 Edit / திருத்து
               </button>
             )}
+            <DownloadPdfButton
+              header={{
+                supplierName: slip.supplierName,
+                slipNo: slip.slipNo,
+                vehicleNo: slip.vehicleNo,
+                tripNo: slip.tripNo,
+                date: slip.date,
+              }}
+              items={slip.items}
+              onNotify={onNotify}
+              variant="outline"
+              compact
+            />
             <button
               type="button"
               onClick={() => window.print()}
@@ -152,20 +166,35 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
                 </div>
               )}
 
-              <WhatsAppShareButton
-                photoDataUrl={slip.photoDataUrl}
-                info={{
-                  supplierName: slip.supplierName,
-                  slipNo: slip.slipNo,
-                  vehicleNo: slip.vehicleNo,
-                  tripNo: slip.tripNo,
-                  date: slip.date,
-                  items: slip.items,
-                  totalQty: slip.totalQty,
-                }}
-                onNotify={onNotify}
-                fullWidth
-              />
+              <div className="grid grid-cols-1 gap-2">
+                <WhatsAppShareButton
+                  photoDataUrl={slip.photoDataUrl}
+                  info={{
+                    supplierName: slip.supplierName,
+                    slipNo: slip.slipNo,
+                    vehicleNo: slip.vehicleNo,
+                    tripNo: slip.tripNo,
+                    date: slip.date,
+                    items: slip.items,
+                    totalQty: slip.totalQty,
+                  }}
+                  onNotify={onNotify}
+                  fullWidth
+                />
+                <DownloadPdfButton
+                  header={{
+                    supplierName: slip.supplierName,
+                    slipNo: slip.slipNo,
+                    vehicleNo: slip.vehicleNo,
+                    tripNo: slip.tripNo,
+                    date: slip.date,
+                  }}
+                  items={slip.items}
+                  onNotify={onNotify}
+                  fullWidth
+                  variant="navy"
+                />
+              </div>
             </div>
 
             <div className="border border-slate-200 rounded-xl p-3 space-y-2">

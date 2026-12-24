@@ -42,6 +42,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { PackingSlipDocument } from './PackingSlipDocument';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { DownloadPdfButton } from './DownloadPdfButton';
 import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface VerifyTabProps {
@@ -951,15 +952,31 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => window.print()}
-                disabled={items.length === 0}
-                className="min-h-[42px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
-              >
-                <Printer className="w-4 h-4 text-[#10b981]" />
-                Print A4 Slip / அச்சிடு
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <DownloadPdfButton
+                  header={{
+                    supplierName: header.supplierName,
+                    slipNo: header.slipNo,
+                    vehicleNo: header.vehicleNo,
+                    tripNo: header.tripNo,
+                    date: header.date,
+                  }}
+                  items={items}
+                  onNotify={onNotify}
+                  disabled={items.length === 0}
+                  variant="emerald"
+                  compact
+                />
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  disabled={items.length === 0}
+                  className="min-h-[42px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+                >
+                  <Printer className="w-4 h-4 text-[#10b981]" />
+                  Print A4 Slip / அச்சிடு
+                </button>
+              </div>
             </div>
 
             {/* Compact Printable A4 Packing Slip */}
@@ -1105,20 +1122,35 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                   </div>
                 </div>
 
-                <WhatsAppShareButton
-                  photoDataUrl={photoDataUrl}
-                  info={{
-                    supplierName: header.supplierName,
-                    slipNo: header.slipNo,
-                    vehicleNo: header.vehicleNo,
-                    tripNo: header.tripNo,
-                    date: header.date,
-                    items,
-                    totalQty,
-                  }}
-                  onNotify={onNotify}
-                  fullWidth
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <WhatsAppShareButton
+                    photoDataUrl={photoDataUrl}
+                    info={{
+                      supplierName: header.supplierName,
+                      slipNo: header.slipNo,
+                      vehicleNo: header.vehicleNo,
+                      tripNo: header.tripNo,
+                      date: header.date,
+                      items,
+                      totalQty,
+                    }}
+                    onNotify={onNotify}
+                    fullWidth
+                  />
+                  <DownloadPdfButton
+                    header={{
+                      supplierName: header.supplierName,
+                      slipNo: header.slipNo,
+                      vehicleNo: header.vehicleNo,
+                      tripNo: header.tripNo,
+                      date: header.date,
+                    }}
+                    items={items}
+                    onNotify={onNotify}
+                    fullWidth
+                    variant="navy"
+                  />
+                </div>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1133,20 +1165,35 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                 </label>
 
                 {items.length > 0 && (
-                  <WhatsAppShareButton
-                    photoDataUrl={null}
-                    info={{
-                      supplierName: header.supplierName,
-                      slipNo: header.slipNo,
-                      vehicleNo: header.vehicleNo,
-                      tripNo: header.tripNo,
-                      date: header.date,
-                      items,
-                      totalQty,
-                    }}
-                    onNotify={onNotify}
-                    fullWidth
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <WhatsAppShareButton
+                      photoDataUrl={null}
+                      info={{
+                        supplierName: header.supplierName,
+                        slipNo: header.slipNo,
+                        vehicleNo: header.vehicleNo,
+                        tripNo: header.tripNo,
+                        date: header.date,
+                        items,
+                        totalQty,
+                      }}
+                      onNotify={onNotify}
+                      fullWidth
+                    />
+                    <DownloadPdfButton
+                      header={{
+                        supplierName: header.supplierName,
+                        slipNo: header.slipNo,
+                        vehicleNo: header.vehicleNo,
+                        tripNo: header.tripNo,
+                        date: header.date,
+                      }}
+                      items={items}
+                      onNotify={onNotify}
+                      fullWidth
+                      variant="navy"
+                    />
+                  </div>
                 )}
               </div>
             )}
