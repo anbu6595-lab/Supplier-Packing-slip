@@ -1,4 +1,4 @@
-const CACHE_NAME = 'supplier-weight-verify-v4';
+const CACHE_NAME = 'supplier-weight-verify-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
