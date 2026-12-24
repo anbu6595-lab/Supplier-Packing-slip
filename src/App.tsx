@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Scale,
   ClipboardList,
@@ -13,11 +13,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Info,
-  LogOut,
-  UserCheck,
 } from 'lucide-react';
 import {
-  AuthSession,
   ContainerCounters,
   DraftState,
   MasterPart,
@@ -32,20 +29,12 @@ import {
   loadAllPackingSlips,
   loadDraft,
   loadMasterParts,
-  loadPackingSlips,
   migrateLegacyDataIfNeeded,
   saveDraft,
   saveMasterParts,
   saveOrUpdateSlipAcrossAccounts,
-  savePackingSlips,
 } from './utils/storage';
-import {
-  clearActiveSession,
-  loadAccounts,
-  loadActiveSession,
-  saveAccounts,
-  saveActiveSession,
-} from './utils/auth';
+import { loadAccounts, saveAccounts } from './utils/auth';
 import {
   buildSlipQrText,
   computeOverallStatus,
@@ -60,12 +49,9 @@ import { AdminVerifyTab } from './components/AdminVerifyTab';
 import { PrintableSlipModal } from './components/PrintableSlipModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { LoginScreen } from './components/LoginScreen';
 import {
   auth,
-  logOutFirebase,
   onAuthStateChanged,
-  signInWithGoogle,
   type User as FirebaseUser,
 } from './lib/firebase';
 import {
@@ -85,39 +71,41 @@ import {
   parseBackupJsonFile,
 } from './utils/backup';
 
+const DEFAULT_WORKSPACE_ID = 'USR-ADMIN';
+const DEFAULT_WORKSPACE_NAME = 'ADMIN';
+
 interface ToastState {
   id: number;
   message: string;
   tone: 'success' | 'error' | 'info';
 }
 
-const ALL_NAV_ITEMS: { id: TabId; labelEn: string; labelTa: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
+const ALL_NAV_ITEMS: { id: TabId; labelEn: string; labelTa: string; icon: React.ReactNode }[] = [
   { id: 'verify', labelEn: 'Supplier Verify', labelTa: 'சப்ளையர் சரிபார்ப்பு', icon: <Scale className="w-5 h-5 shrink-0" /> },
   { id: 'reports', labelEn: 'Report Log', labelTa: 'அறிக்கை பட்டியல்', icon: <ClipboardList className="w-5 h-5 shrink-0" /> },
   { id: 'master', labelEn: 'Master Setup', labelTa: 'மாஸ்டர் அமைப்பு', icon: <Database className="w-5 h-5 shrink-0" /> },
-  { id: 'admin', labelEn: 'Admin Verify', labelTa: 'அட்மின் சரிபார்ப்பு', icon: <ShieldCheck className="w-5 h-5 shrink-0" />, adminOnly: true },
+  { id: 'admin', labelEn: 'Admin Verify', labelTa: 'அட்மின் சரிபார்ப்பு', icon: <ShieldCheck className="w-5 h-5 shrink-0" /> },
 ];
 
 export default function App() {
-  // Ensure legacy pre-auth data is safely preserved in ADMIN scope once
-  useEffect(() => {
-    migrateLegacyDataIfNeeded();
-  }, []);
-
   const [accounts, setAccounts] = useState<UserAccount[]>(() => {
     migrateLegacyDataIfNeeded();
     return loadAccounts();
   });
 
-  const [currentUser, setCurrentUser] = useState<AuthSession | null>(() => {
-    migrateLegacyDataIfNeeded();
-    return loadActiveSession();
-  });
-
   const [activeTab, setActiveTab] = useState<TabId>('verify');
-  const [masterParts, setMasterParts] = useState<MasterPart[]>([]);
-  const [slips, setSlips] = useState<PackingSlipRecord[]>([]);
-  const [draft, setDraft] = useState<DraftState>(() => createEmptyDraft());
+  const [masterParts, setMasterParts] = useState<MasterPart[]>(() => {
+    migrateLegacyDataIfNeeded();
+    return loadMasterParts(DEFAULT_WORKSPACE_ID);
+  });
+  const [slips, setSlips] = useState<PackingSlipRecord[]>(() => {
+    migrateLegacyDataIfNeeded();
+    return loadAllPackingSlips(loadAccounts());
+  });
+  const [draft, setDraft] = useState<DraftState>(() => {
+    migrateLegacyDataIfNeeded();
+    return loadDraft(DEFAULT_WORKSPACE_ID, '');
+  });
 
   const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
   const [focusMasterPartId, setFocusMasterPartId] = useState<string | null>(null);
@@ -143,151 +131,70 @@ export default function App() {
     []
   );
 
-  // Load strictly the authenticated user's isolated Master Data, Draft, and Slips
+  // Sync seamlessly with Cloud SQL if a Google auth session is already active
   useEffect(() => {
-    if (!currentUser) {
-      setMasterParts([]);
-      setSlips([]);
-      setDraft(createEmptyDraft());
-      return;
-    }
+    if (!googleUser) return;
+    let cancelled = false;
+    void (async () => {
+      const [cloudSups, cloudParts, cloudSlips, cloudDraft] = await Promise.all([
+        fetchCloudSuppliers(),
+        fetchCloudMasterParts(DEFAULT_WORKSPACE_ID),
+        fetchCloudPackingSlips(),
+        fetchCloudDraft(DEFAULT_WORKSPACE_ID),
+      ]);
+      if (cancelled) return;
 
-    const userMaster = loadMasterParts(currentUser.userId);
-    const defaultSupName = currentUser.role === 'supplier' ? currentUser.displayName : '';
-    const userDraft = loadDraft(currentUser.userId, defaultSupName);
-    const visibleSlips =
-      currentUser.role === 'admin'
-        ? loadAllPackingSlips(accounts)
-        : loadPackingSlips(currentUser.userId);
+      if (cloudSups && cloudSups.length > 0) {
+        const localList = loadAccounts();
+        const byId = new Map(localList.map((a) => [a.id, a]));
+        const merged: UserAccount[] = cloudSups.map((cs) => {
+          const localMatch = byId.get(cs.id);
+          return {
+            id: cs.id,
+            username: cs.username,
+            displayName: cs.displayName,
+            role: cs.role,
+            pinHash: localMatch?.pinHash ?? '',
+            createdAt: cs.createdAt,
+            updatedAt: cs.updatedAt,
+          };
+        });
+        setAccounts(merged);
+        saveAccounts(merged);
+      }
 
-    setMasterParts(userMaster);
-    setDraft(userDraft);
-    setSlips(visibleSlips);
+      if (cloudParts && cloudParts.length > 0) {
+        setMasterParts(cloudParts);
+        saveMasterParts(DEFAULT_WORKSPACE_ID, cloudParts);
+      }
 
-    if (currentUser.role === 'supplier' && activeTab === 'admin') {
-      setActiveTab('verify');
-    }
+      if (cloudSlips && cloudSlips.length > 0) {
+        setSlips(cloudSlips);
+      }
 
-    // Pull latest persistent records from Cloud SQL when Google account is connected
-    if (googleUser) {
-      let cancelled = false;
-      void (async () => {
-        const [cloudSups, cloudParts, cloudSlips, cloudDraft] = await Promise.all([
-          fetchCloudSuppliers(),
-          fetchCloudMasterParts(currentUser.userId),
-          currentUser.role === 'admin'
-            ? fetchCloudPackingSlips()
-            : fetchCloudPackingSlips(currentUser.userId),
-          fetchCloudDraft(currentUser.userId),
-        ]);
-        if (cancelled) return;
+      if (cloudDraft && draft.items.length === 0 && cloudDraft.items.length > 0) {
+        setDraft(cloudDraft);
+        saveDraft(DEFAULT_WORKSPACE_ID, cloudDraft);
+      }
+    })();
 
-        if (cloudSups && cloudSups.length > 0) {
-          const localList = loadAccounts();
-          const byId = new Map(localList.map((a) => [a.id, a]));
-          const merged: UserAccount[] = cloudSups.map((cs) => {
-            const localMatch = byId.get(cs.id);
-            return {
-              id: cs.id,
-              username: cs.username,
-              displayName: cs.displayName,
-              role: cs.role,
-              pinHash: localMatch?.pinHash ?? '',
-              createdAt: cs.createdAt,
-              updatedAt: cs.updatedAt,
-            };
-          });
-          setAccounts(merged);
-          saveAccounts(merged);
-        } else {
-          // Seed cloud with existing local accounts on first cloud connect
-          void syncCloudSuppliers(loadAccounts());
-        }
+    return () => {
+      cancelled = true;
+    };
+  }, [googleUser?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-        if (cloudParts && cloudParts.length > 0) {
-          setMasterParts(cloudParts);
-          saveMasterParts(currentUser.userId, cloudParts);
-        } else if (userMaster.length > 0) {
-          void syncCloudMasterParts(currentUser.userId, currentUser.username, userMaster);
-        }
-
-        if (cloudSlips && cloudSlips.length > 0) {
-          setSlips(cloudSlips);
-          if (currentUser.role !== 'admin') {
-            savePackingSlips(currentUser.userId, cloudSlips);
-          }
-        } else if (visibleSlips.length > 0) {
-          visibleSlips.forEach((s) => {
-            void syncCloudPackingSlip(currentUser.userId, currentUser.username, s);
-          });
-        }
-
-        if (cloudDraft && userDraft.items.length === 0 && cloudDraft.items.length > 0) {
-          setDraft(cloudDraft);
-          saveDraft(currentUser.userId, cloudDraft);
-        }
-      })();
-
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [currentUser?.userId, currentUser?.role, googleUser?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Auto-save draft locally immediately + debounced sync to Cloud SQL
+  // Auto-save draft locally immediately + debounced sync to Cloud SQL if signed in
   useEffect(() => {
-    if (!currentUser) return;
-    const ok = saveDraft(currentUser.userId, draft);
+    const ok = saveDraft(DEFAULT_WORKSPACE_ID, draft);
     if (!ok) {
       notify('Storage full — try removing large proof photos', 'error');
     }
     if (!googleUser) return;
     const timer = window.setTimeout(() => {
-      void syncCloudDraft(currentUser.userId, draft);
+      void syncCloudDraft(DEFAULT_WORKSPACE_ID, draft);
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [currentUser, draft, googleUser, notify]);
-
-  const handleGoogleSignIn = useCallback(async () => {
-    try {
-      await signInWithGoogle();
-      notify('Google account connected / சேமிப்பு இணைக்கப்பட்டது', 'success');
-    } catch {
-      notify('Google sign-in cancelled or failed', 'error');
-    }
-  }, [notify]);
-
-  const handleGoogleSignOut = useCallback(async () => {
-    try {
-      await logOutFirebase();
-      notify('Google account disconnected', 'info');
-    } catch {
-      notify('Could not sign out of Google', 'error');
-    }
-  }, [notify]);
-
-  const handleLoginSuccess = useCallback(
-    (session: AuthSession) => {
-      saveActiveSession(session);
-      setAccounts(loadAccounts());
-      setCurrentUser(session);
-      setActiveTab('verify');
-      notify(`Welcome ${session.displayName} / வருக!`, 'success');
-    },
-    [notify]
-  );
-
-  const handleLogout = useCallback(() => {
-    clearActiveSession();
-    setPrintableSlip(null);
-    setConfirmNewSlipOpen(false);
-    setFocusMasterPartId(null);
-    setMasterParts([]);
-    setSlips([]);
-    setDraft(createEmptyDraft());
-    setActiveTab('verify');
-    setCurrentUser(null);
-  }, []);
+  }, [draft, googleUser, notify]);
 
   const handleSaveAccounts = useCallback(
     (nextAccounts: UserAccount[]) => {
@@ -295,29 +202,28 @@ export default function App() {
       const ok = saveAccounts(nextAccounts);
       if (!ok) {
         notify('Unable to save accounts to localStorage', 'error');
-      } else if (currentUser?.role === 'admin') {
+      } else {
         setSlips(loadAllPackingSlips(nextAccounts));
       }
       if (googleUser) {
         void syncCloudSuppliers(nextAccounts);
       }
     },
-    [currentUser, googleUser, notify]
+    [googleUser, notify]
   );
 
   const handleSaveMasterParts = useCallback(
     (nextParts: MasterPart[]) => {
-      if (!currentUser) return;
       setMasterParts(nextParts);
-      const ok = saveMasterParts(currentUser.userId, nextParts);
+      const ok = saveMasterParts(DEFAULT_WORKSPACE_ID, nextParts);
       if (!ok) {
         notify('Unable to save master list to localStorage', 'error');
       }
       if (googleUser) {
-        void syncCloudMasterParts(currentUser.userId, currentUser.username, nextParts);
+        void syncCloudMasterParts(DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, nextParts);
       }
     },
-    [currentUser, googleUser, notify]
+    [googleUser, notify]
   );
 
   const handleUpdateDraft = useCallback((updater: (prev: DraftState) => DraftState) => {
@@ -326,16 +232,13 @@ export default function App() {
 
   const startFreshSlip = useCallback(
     (keepSupplier = true) => {
-      const supplierToKeep = keepSupplier
-        ? draft.header.supplierName ||
-          (currentUser?.role === 'supplier' ? currentUser.displayName : '')
-        : '';
+      const supplierToKeep = keepSupplier ? draft.header.supplierName : '';
       setDraft(createEmptyDraft(supplierToKeep));
       setActiveTab('verify');
       setConfirmNewSlipOpen(false);
       notify('New packing slip ready / புதிய சிலிப் தயார்', 'info');
     },
-    [draft.header.supplierName, currentUser, notify]
+    [draft.header.supplierName, notify]
   );
 
   const handleRequestNewSlip = useCallback(() => {
@@ -354,7 +257,6 @@ export default function App() {
   }, [draft, startFreshSlip]);
 
   const handleCompleteSlip = useCallback(() => {
-    if (!currentUser) return;
     const { header, items, photoDataUrl, editingSlipId } = draft;
     const totalQty = items.reduce((s, i) => s + i.supplierQty, 0);
     const totalStdWeightG = round2(items.reduce((s, i) => s + i.stdWeightG, 0));
@@ -389,19 +291,7 @@ export default function App() {
       qrText: buildSlipQrText(baseSlip),
     };
 
-    let saved = false;
-    if (currentUser.role === 'admin') {
-      saved = saveOrUpdateSlipAcrossAccounts(accounts, currentUser.userId, fullSlip);
-      if (saved) setSlips(loadAllPackingSlips(accounts));
-    } else {
-      const userSlips = loadPackingSlips(currentUser.userId);
-      const nextUserSlips = existingSlip
-        ? userSlips.map((s) => (s.id === existingSlip.id ? fullSlip : s))
-        : [fullSlip, ...userSlips];
-      saved = savePackingSlips(currentUser.userId, nextUserSlips);
-      if (saved) setSlips(nextUserSlips);
-    }
-
+    const saved = saveOrUpdateSlipAcrossAccounts(accounts, DEFAULT_WORKSPACE_ID, fullSlip);
     if (!saved) {
       notify(
         'localStorage is full! Remove the proof photo or delete old reports.',
@@ -410,8 +300,10 @@ export default function App() {
       return;
     }
 
+    setSlips(loadAllPackingSlips(accounts));
+
     if (googleUser) {
-      void syncCloudPackingSlip(currentUser.userId, currentUser.username, fullSlip);
+      void syncCloudPackingSlip(DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, fullSlip);
     }
 
     setPrintableSlip(fullSlip);
@@ -422,7 +314,7 @@ export default function App() {
         : `Slip ${fullSlip.slipNo} completed & saved / சேமிக்கப்பட்டது`,
       'success'
     );
-  }, [currentUser, accounts, draft, slips, googleUser, notify]);
+  }, [accounts, draft, slips, googleUser, notify]);
 
   const handleEditFinalizedSlip = useCallback(
     (slip: PackingSlipRecord) => {
@@ -459,64 +351,46 @@ export default function App() {
 
   const handleDeleteSlip = useCallback(
     (slipId: string) => {
-      if (!currentUser) return;
-      if (currentUser.role === 'admin') {
-        deleteSlipAcrossAccounts(accounts, slipId);
-        setSlips(loadAllPackingSlips(accounts));
-      } else {
-        const next = loadPackingSlips(currentUser.userId).filter((s) => s.id !== slipId);
-        savePackingSlips(currentUser.userId, next);
-        setSlips(next);
-      }
+      deleteSlipAcrossAccounts(accounts, slipId);
+      setSlips(loadAllPackingSlips(accounts));
       if (googleUser) {
         void deleteCloudPackingSlip(slipId);
       }
       if (printableSlip?.id === slipId) setPrintableSlip(null);
       notify('Packing slip deleted / நீக்கப்பட்டது', 'info');
     },
-    [currentUser, accounts, googleUser, printableSlip, notify]
+    [accounts, googleUser, printableSlip, notify]
   );
 
   const handleExportBackupJson = useCallback(() => {
-    if (!currentUser) return;
     exportFullBackupJson({
-      supplierScope: currentUser.username,
-      accounts: currentUser.role === 'admin' ? accounts : undefined,
+      supplierScope: 'workspace',
+      accounts,
       masterParts,
       packingSlips: slips,
     });
     notify('Full JSON backup downloaded / காப்புப்பிரதி சேமிக்கப்பட்டது', 'success');
-  }, [currentUser, accounts, masterParts, slips, notify]);
+  }, [accounts, masterParts, slips, notify]);
 
   const handleExportBackupExcel = useCallback(() => {
-    if (!currentUser) return;
-    exportFullBackupExcel(
-      masterParts,
-      slips,
-      currentUser.role === 'admin' ? accounts : undefined,
-      currentUser.username
-    );
+    exportFullBackupExcel(masterParts, slips, accounts, 'workspace');
     notify('Full Excel backup downloaded / எக்செல் காப்புப்பிரதி சேமிக்கப்பட்டது', 'success');
-  }, [currentUser, accounts, masterParts, slips, notify]);
+  }, [accounts, masterParts, slips, notify]);
 
   const handleRestoreBackupFile = useCallback(
     async (file: File) => {
-      if (!currentUser) return;
       try {
         const backup = await parseBackupJsonFile(file);
 
-        // Merge master parts cleanly by partNo (case-insensitive)
         if (backup.masterParts.length > 0) {
           const map = new Map(masterParts.map((p) => [p.partNo.toUpperCase(), p]));
           for (const p of backup.masterParts) {
             if (!p?.partNo) continue;
             map.set(p.partNo.toUpperCase(), p);
           }
-          const mergedParts = Array.from(map.values());
-          handleSaveMasterParts(mergedParts);
+          handleSaveMasterParts(Array.from(map.values()));
         }
 
-        // Merge packing slips cleanly by slip.id
         if (backup.packingSlips.length > 0) {
           const slipMap = new Map(slips.map((s) => [s.id, s]));
           for (const s of backup.packingSlips) {
@@ -526,27 +400,16 @@ export default function App() {
           const mergedSlips = Array.from(slipMap.values()).sort((a, b) =>
             (b.updatedAt || '').localeCompare(a.updatedAt || '')
           );
-          if (currentUser.role === 'admin') {
-            mergedSlips.forEach((s) => {
-              saveOrUpdateSlipAcrossAccounts(accounts, currentUser.userId, s);
-              if (googleUser) {
-                void syncCloudPackingSlip(currentUser.userId, currentUser.username, s);
-              }
-            });
-            setSlips(loadAllPackingSlips(accounts));
-          } else {
-            savePackingSlips(currentUser.userId, mergedSlips);
-            setSlips(mergedSlips);
+          mergedSlips.forEach((s) => {
+            saveOrUpdateSlipAcrossAccounts(accounts, DEFAULT_WORKSPACE_ID, s);
             if (googleUser) {
-              mergedSlips.forEach((s) => {
-                void syncCloudPackingSlip(currentUser.userId, currentUser.username, s);
-              });
+              void syncCloudPackingSlip(DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, s);
             }
-          }
+          });
+          setSlips(loadAllPackingSlips(accounts));
         }
 
-        // Admin may also restore supplier accounts safely
-        if (currentUser.role === 'admin' && backup.accounts && backup.accounts.length > 0) {
+        if (backup.accounts && backup.accounts.length > 0) {
           const accMap = new Map(accounts.map((a) => [a.username.toUpperCase(), a]));
           for (const a of backup.accounts) {
             if (!a?.username) continue;
@@ -566,7 +429,7 @@ export default function App() {
         );
       }
     },
-    [currentUser, masterParts, slips, accounts, googleUser, handleSaveMasterParts, handleSaveAccounts, notify]
+    [masterParts, slips, accounts, googleUser, handleSaveMasterParts, handleSaveAccounts, notify]
   );
 
   const handleJumpToMasterPart = useCallback((partId: string) => {
@@ -574,43 +437,6 @@ export default function App() {
     setActiveTab('master');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
-
-  const visibleNavItems = useMemo(
-    () =>
-      ALL_NAV_ITEMS.filter(
-        (item) => !item.adminOnly || currentUser?.role === 'admin'
-      ),
-    [currentUser?.role]
-  );
-
-  // STRICT AUTHENTICATION GATE:
-  // Render ONLY the full-screen Login Screen when no valid user session exists.
-  // No header, nav tabs, forms, or master data exist in the DOM prior to login.
-  if (!currentUser) {
-    return (
-      <>
-        <LoginScreen
-          onLoginSuccess={handleLoginSuccess}
-          onNotify={notify}
-          googleEmail={googleUser?.email ?? null}
-          onGoogleSignIn={handleGoogleSignIn}
-          onGoogleSignOut={handleGoogleSignOut}
-        />
-        {toast && (
-          <div
-            className="fixed bottom-6 right-4 left-4 md:left-auto z-50 md:max-w-sm pointer-events-none"
-            role="status"
-            aria-live="polite"
-          >
-            <div className="rounded-xl px-4 py-3 shadow-lg bg-slate-900 border border-slate-700 text-white text-sm font-bold flex items-center gap-2">
-              <Info className="w-4 h-4 text-[#10b981] shrink-0" />
-              <span>{toast.message}</span>
-            </div>
-          </div>
-        )}
-      </>
-    );
-  }
 
   const missingMasterCount = masterParts.filter((p) => !p.unitWeightG || p.unitWeightG <= 0).length;
   const totalSavedContainers = slips.reduce((sum, s) => sum + s.items.length, 0);
@@ -641,20 +467,13 @@ export default function App() {
                 Supplier Weight Verification
               </div>
               <div className="text-[11px] sm:text-xs font-semibold text-[#10b981] leading-snug truncate mt-0.5">
-                {currentUser.username} · {currentUser.role === 'admin' ? 'Admin' : currentUser.displayName}
+                சப்ளையர் எடை சரிபார்ப்பு — Master Weight Fix
               </div>
             </div>
           </button>
 
-          {/* Right: Supplier Username Badge + Install App + New Slip + Logout */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <span
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full bg-emerald-500/15 border border-[#10b981]/50 text-[#10b981] font-mono text-xs font-bold whitespace-nowrap"
-              title={`Logged in as ${currentUser.displayName}`}
-            >
-              <UserCheck className="w-3.5 h-3.5 shrink-0" />
-              {currentUser.username}
-            </span>
+          {/* Right: Install App + New Slip */}
+          <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton
               onInstalled={() =>
                 notify('App installed! / ஆப் இன்ஸ்டால் செய்யப்பட்டது', 'success')
@@ -668,31 +487,18 @@ export default function App() {
               <FilePlus2 className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">New Slip</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Logout / வெளியேறு"
-              title="Logout / வெளியேறு"
-              className="min-h-[40px] px-3 sm:px-4 rounded-full bg-red-600/90 hover:bg-red-600 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
-              <span className="hidden md:inline">Logout / வெளியேறு</span>
-              <span className="md:hidden">Exit</span>
-            </button>
           </div>
         </div>
       </header>
 
       {/* Main Content Area */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-5 print-main-unwrapped">
-        {/* Rounded Card Navigation Tabs (3 for Supplier, 4 for Admin) */}
+        {/* All 4 Rounded Card Navigation Tabs Directly Accessible */}
         <nav
-          className={`grid grid-cols-2 ${
-            visibleNavItems.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-          } gap-3 no-print`}
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 no-print"
           aria-label="Workspace sections"
         >
-          {visibleNavItems.map((item) => {
+          {ALL_NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
             const count = tabCounts[item.id];
             const showMissingAlert = item.id === 'master' && missingMasterCount > 0;
@@ -797,7 +603,7 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'admin' && currentUser.role === 'admin' && (
+        {activeTab === 'admin' && (
           <div className="no-print">
             <AdminVerifyTab
               slips={slips}
