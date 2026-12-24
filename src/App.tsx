@@ -44,7 +44,7 @@ import { MasterSetupTab } from './components/MasterSetupTab';
 import { AdminVerifyTab } from './components/AdminVerifyTab';
 import { PrintableSlipModal } from './components/PrintableSlipModal';
 import { ConfirmModal } from './components/ConfirmModal';
-import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 interface ToastState {
   id: number;
@@ -247,18 +247,18 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-slate-900">
       {/* Clean Single-Row Top Bar Contract */}
-      <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8 no-print">
+      <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 md:gap-6 no-print">
         {/* Zone 1: Single-line brand wordmark */}
         <button
           type="button"
           onClick={() => setActiveTab('verify')}
-          className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="text-sm sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink min-w-0 truncate"
         >
           Supplier Weight Check
         </button>
 
         {/* Zone 2: Desktop single-line nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
+        <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-semibold shrink-0">
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -286,20 +286,26 @@ export default function App() {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <button
-          type="button"
-          onClick={handleRequestNewSlip}
-          className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
-        >
-          <FilePlus2 className="w-4 h-4 shrink-0" />
-          <span>New Slip</span>
-        </button>
+        {/* Zone 3: Install App + New Slip actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton
+            onInstalled={() =>
+              notify('App installed! / ஆப் இன்ஸ்டால் செய்யப்பட்டது', 'success')
+            }
+          />
+          <button
+            type="button"
+            onClick={handleRequestNewSlip}
+            className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
+          >
+            <FilePlus2 className="w-4 h-4 shrink-0" />
+            <span>New Slip</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area (generous bottom padding on mobile for fixed tab bar) */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-10 no-print">
-        <PWAInstallBanner />
         {activeTab === 'verify' && (
           <VerifyTab
             masterParts={masterParts}
