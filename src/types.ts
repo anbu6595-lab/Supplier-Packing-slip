@@ -6,6 +6,27 @@ export type ContainerType = 'Pallet' | 'Bin' | 'PP Box' | 'Carton Box';
 
 export type TabId = 'verify' | 'reports' | 'master' | 'admin';
 
+export type UserRole = 'admin' | 'supplier';
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  /** Encoded PIN verifier for 4-digit PIN */
+  pinHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthSession {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  loggedInAt: string;
+}
+
 export interface MasterPart {
   id: string;
   partNo: string;

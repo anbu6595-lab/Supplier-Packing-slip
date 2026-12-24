@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Supplier Weight Verification">
-  <rect width="512" height="512" rx="108" fill="#1D4ED8"/>
+  <!-- Full-bleed dark navy canvas for crisp maskable safe zone -->
+  <rect width="512" height="512" fill="#0f172a"/>
+  <!-- Centered emerald badge inside 80% safe circle -->
+  <rect x="86" y="86" width="340" height="340" rx="84" fill="#10b981"/>
   <!-- Scale beam -->
-  <rect x="108" y="168" width="296" height="24" rx="12" fill="#FFFFFF"/>
+  <rect x="148" y="206" width="216" height="18" rx="9" fill="#FFFFFF"/>
   <!-- Center pillar -->
-  <rect x="242" y="128" width="28" height="224" rx="14" fill="#FFFFFF"/>
+  <rect x="246" y="172" width="20" height="162" rx="10" fill="#FFFFFF"/>
   <!-- Base -->
-  <rect x="148" y="340" width="216" height="32" rx="16" fill="#FFFFFF"/>
+  <rect x="180" y="328" width="152" height="24" rx="12" fill="#FFFFFF"/>
   <!-- Left pan -->
-  <path d="M132 192 L96 276 H196 L160 192" fill="none" stroke="#DBEAFE" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M92 276 Q146 312 200 276 Z" fill="#FFFFFF"/>
+  <path d="M168 224 L142 282 H214 L188 224" fill="none" stroke="#d1fae5" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M138 282 Q178 308 218 282 Z" fill="#FFFFFF"/>
   <!-- Right pan -->
-  <path d="M352 192 L316 276 H416 L380 192" fill="none" stroke="#DBEAFE" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M312 276 Q366 312 420 276 Z" fill="#FFFFFF"/>
-  <!-- Checkmark badge -->
-  <circle cx="384" cy="384" r="64" fill="#059669" stroke="#1D4ED8" stroke-width="10"/>
-  <path d="M356 385 L376 405 L414 365" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M324 224 L298 282 H370 L344 224" fill="none" stroke="#d1fae5" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M294 282 Q334 308 374 282 Z" fill="#FFFFFF"/>
 </svg>

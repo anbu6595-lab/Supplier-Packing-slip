@@ -31,6 +31,16 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: contain;
+  }
+}
+
 /* Crisp compact A4 Packing Slip table styling (screen + print) */
 .packing-slip-table {
   width: 100%;

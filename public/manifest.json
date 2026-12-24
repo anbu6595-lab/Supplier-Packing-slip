@@ -3,11 +3,11 @@
   "name": "Supplier Weight Verification",
   "short_name": "Weight Verify",
   "description": "Mobile-first bilingual Tamil & English supplier weight verification app with tolerance validation, Bag QR stickers, proof photo capture, and local report logging.",
-  "display": "standalone",
   "start_url": "/",
   "scope": "/",
-  "orientation": "portrait-primary",
-  "background_color": "#f1f5f9",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "lang": "en",
   "dir": "ltr",
@@ -17,13 +17,13 @@
       "src": "/pwa-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     },
     {
       "src": "/pwa-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     },
     {
       "src": "/pwa-maskable-512x512.png",

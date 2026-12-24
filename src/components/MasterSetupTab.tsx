@@ -11,6 +11,8 @@ import {
   Check,
   FileSpreadsheet,
   FileDown,
+  Archive,
+  RotateCcw,
 } from 'lucide-react';
 import { MasterPart } from '../types';
 import {
@@ -34,6 +36,9 @@ interface MasterSetupTabProps {
   focusPartId: string | null;
   onClearFocusPart: () => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+  onExportBackupJson?: () => void;
+  onExportBackupExcel?: () => void;
+  onRestoreBackupFile?: (file: File) => Promise<void>;
 }
 
 export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
@@ -42,6 +47,9 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
   focusPartId,
   onClearFocusPart,
   onNotify,
+  onExportBackupJson,
+  onExportBackupExcel,
+  onRestoreBackupFile,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [partNo, setPartNo] = useState('');
@@ -62,6 +70,8 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
   const weightInputRef = useRef<HTMLInputElement>(null);
   const partNoInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     if (!focusPartId) return;
@@ -383,6 +393,77 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Full Backup & Restore Safety Card */}
+      {(onExportBackupJson || onExportBackupExcel || onRestoreBackupFile) && (
+        <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-slate-100 border border-slate-200 text-[#0f172a] flex items-center justify-center shrink-0">
+              <Archive className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Full Backup &amp; Restore / முழு காப்புப்பிரதி &amp; மீட்டெடுப்பு
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Download a complete safety copy of Master Data, Packing Slips, and Reports or restore from a saved JSON backup anytime.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onExportBackupJson && (
+              <button
+                type="button"
+                onClick={onExportBackupJson}
+                className="min-h-[44px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition shadow-sm"
+              >
+                <Download className="w-4 h-4 text-[#10b981]" />
+                Export Backup (JSON)
+              </button>
+            )}
+            {onExportBackupExcel && (
+              <button
+                type="button"
+                onClick={onExportBackupExcel}
+                className="min-h-[44px] px-4 rounded-full bg-[#10b981] hover:bg-emerald-600 text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition shadow-sm"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Export Backup (Excel)
+              </button>
+            )}
+            {onRestoreBackupFile && (
+              <>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  id="master-backup-restore"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setRestoring(true);
+                    try {
+                      await onRestoreBackupFile(file);
+                    } finally {
+                      setRestoring(false);
+                      if (restoreInputRef.current) restoreInputRef.current.value = '';
+                    }
+                  }}
+                />
+                <label
+                  htmlFor="master-backup-restore"
+                  className="min-h-[44px] px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
+                >
+                  <RotateCcw className="w-4 h-4 text-slate-700" />
+                  {restoring ? 'Restoring...' : 'Restore Backup / மீட்டெடு'}
+                </label>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Tolerance Rule Banner */}
       <ToleranceNote />

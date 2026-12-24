@@ -1,11 +1,13 @@
-const CACHE_NAME = 'supplier-weight-verify-v5';
+const CACHE_NAME = 'supplier-weight-verify-v8';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icon.svg',
+  '/favicon.ico',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];
 
@@ -48,6 +50,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Never cache authenticated API calls
+  if (url.pathname.startsWith('/api/')) return;
 
   // Network-first for HTML navigations so fresh builds load cleanly when online
   if (request.mode === 'navigate') {

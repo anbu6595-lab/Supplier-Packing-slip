@@ -8,16 +8,19 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
-import { PackingSlipRecord, VerifiedItem } from '../types';
+import { PackingSlipRecord, UserAccount, VerifiedItem } from '../types';
 import { formatWeightKg, parseQrText, round2 } from '../utils/weight';
 import { downloadBagQrPng } from '../utils/qrSticker';
 import { StatusLabel, statusSurfaceClasses } from './StatusLabel';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
 import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
+import { SupplierUserManagement } from './SupplierUserManagement';
 
 interface AdminVerifyTabProps {
   slips: PackingSlipRecord[];
+  accounts: UserAccount[];
+  onSaveAccounts: (accounts: UserAccount[]) => void;
   onViewSlip: (slip: PackingSlipRecord) => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -29,6 +32,8 @@ interface MatchedItem {
 
 export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
   slips,
+  accounts,
+  onSaveAccounts,
   onViewSlip,
   onNotify,
 }) => {
@@ -108,6 +113,13 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Supplier User Management (Admin Only) */}
+      <SupplierUserManagement
+        accounts={accounts}
+        onSaveAccounts={onSaveAccounts}
+        onNotify={onNotify}
+      />
+
       {/* Search / Paste QR Input Card */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3.5">
         <div>
