@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Supplier Weight Verification">
+  <rect width="512" height="512" rx="108" fill="#1D4ED8"/>
+  <!-- Scale beam -->
+  <rect x="108" y="168" width="296" height="24" rx="12" fill="#FFFFFF"/>
+  <!-- Center pillar -->
+  <rect x="242" y="128" width="28" height="224" rx="14" fill="#FFFFFF"/>
+  <!-- Base -->
+  <rect x="148" y="340" width="216" height="32" rx="16" fill="#FFFFFF"/>
+  <!-- Left pan -->
+  <path d="M132 192 L96 276 H196 L160 192" fill="none" stroke="#DBEAFE" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M92 276 Q146 312 200 276 Z" fill="#FFFFFF"/>
+  <!-- Right pan -->
+  <path d="M352 192 L316 276 H416 L380 192" fill="none" stroke="#DBEAFE" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M312 276 Q366 312 420 276 Z" fill="#FFFFFF"/>
+  <!-- Checkmark badge -->
+  <circle cx="384" cy="384" r="64" fill="#059669" stroke="#1D4ED8" stroke-width="10"/>
+  <path d="M356 385 L376 405 L414 365" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

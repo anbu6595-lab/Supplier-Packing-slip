@@ -44,6 +44,7 @@ import { MasterSetupTab } from './components/MasterSetupTab';
 import { AdminVerifyTab } from './components/AdminVerifyTab';
 import { PrintableSlipModal } from './components/PrintableSlipModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 
 interface ToastState {
   id: number;
@@ -298,6 +299,7 @@ export default function App() {
 
       {/* Main Content Area (generous bottom padding on mobile for fixed tab bar) */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-10 no-print">
+        <PWAInstallBanner />
         {activeTab === 'verify' && (
           <VerifyTab
             masterParts={masterParts}
