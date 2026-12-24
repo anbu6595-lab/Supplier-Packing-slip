@@ -1,0 +1,6 @@
+{
+  "name": "Supplier Weight Verification App",
+  "description": "Mobile-first bilingual Tamil & English supplier weight verification app with tolerance validation, Bag QR stickers, proof photo capture, and local report logging.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
