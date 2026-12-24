@@ -3,6 +3,9 @@ import { X, Printer, Copy, Check, Edit3 } from 'lucide-react';
 import { PackingSlipRecord } from '../types';
 import { generateQrDataUrl, downloadBagQrPng } from '../utils/qrSticker';
 import { PackingSlipDocument } from './PackingSlipDocument';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { PhotoViewerModal } from './PhotoViewerModal';
+import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface PrintableSlipModalProps {
   slip: PackingSlipRecord | null;
@@ -19,6 +22,7 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
 }) => {
   const [qrUrl, setQrUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -124,22 +128,45 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
 
           {/* Proof Photo + QR Verification Text (screen-only to keep A4 print clean & compact) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start pt-2 no-print">
-            {slip.photoDataUrl ? (
-              <div className="border border-slate-200 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-bold text-slate-600">
-                  Loading Proof Photo / ஆதாரப் புகைப்படம்
+            <div className="space-y-3">
+              {slip.photoDataUrl ? (
+                <div className="border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-600">
+                    A4 Packing Slip Photo / ஆதாரப் புகைப்படம் (Tap to Zoom)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setZoomOpen(true)}
+                    className="w-36 aspect-[1/1.414] mx-auto block rounded-xl overflow-hidden border border-slate-300 hover:border-[#10b981] bg-slate-100 shadow-sm transition"
+                  >
+                    <img
+                      src={slip.photoDataUrl}
+                      alt="A4 proof of loading"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
                 </div>
-                <img
-                  src={slip.photoDataUrl}
-                  alt="Proof of loading"
-                  className="w-full max-h-48 object-contain rounded-lg bg-slate-100"
-                />
-              </div>
-            ) : (
-              <div className="border border-dashed border-slate-300 rounded-xl p-4 text-xs text-slate-500">
-                No proof photo attached / ஆதாரப் புகைப்படம் இணைக்கப்படவில்லை
-              </div>
-            )}
+              ) : (
+                <div className="border border-dashed border-slate-300 rounded-2xl p-4 text-xs text-slate-500">
+                  No proof photo attached — Share to WhatsApp will send a crisp generated A4 slip image.
+                </div>
+              )}
+
+              <WhatsAppShareButton
+                photoDataUrl={slip.photoDataUrl}
+                info={{
+                  supplierName: slip.supplierName,
+                  slipNo: slip.slipNo,
+                  vehicleNo: slip.vehicleNo,
+                  tripNo: slip.tripNo,
+                  date: slip.date,
+                  items: slip.items,
+                  totalQty: slip.totalQty,
+                }}
+                onNotify={onNotify}
+                fullWidth
+              />
+            </div>
 
             <div className="border border-slate-200 rounded-xl p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -165,6 +192,27 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
           </div>
         </div>
       </div>
+
+      <PhotoViewerModal
+        src={zoomOpen ? slip.photoDataUrl : null}
+        caption={`Packing Slip ${slip.slipNo} · ${slip.supplierName}`}
+        onClose={() => setZoomOpen(false)}
+        onShareWhatsApp={() =>
+          sharePackingSlipToWhatsApp(slip.photoDataUrl, {
+            supplierName: slip.supplierName,
+            slipNo: slip.slipNo,
+            vehicleNo: slip.vehicleNo,
+            tripNo: slip.tripNo,
+            date: slip.date,
+            items: slip.items,
+            totalQty: slip.totalQty,
+          }).then((outcome) => {
+            if (outcome === 'shared') onNotify?.('Packing Slip shared', 'success');
+            if (outcome === 'fallback')
+              onNotify?.('Image downloaded & WhatsApp opened — attach to send!', 'info');
+          })
+        }
+      />
     </div>
   );
 };

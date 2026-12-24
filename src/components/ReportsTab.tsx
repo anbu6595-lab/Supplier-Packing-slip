@@ -16,6 +16,8 @@ import { downloadBagQrPng, triggerCsvDownload } from '../utils/qrSticker';
 import { StatusLabel } from './StatusLabel';
 import { ConfirmModal } from './ConfirmModal';
 import { PhotoViewerModal } from './PhotoViewerModal';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface ReportsTabProps {
   slips: PackingSlipRecord[];
@@ -35,7 +37,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | WeightStatus>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [photoModal, setPhotoModal] = useState<{ src: string; caption: string } | null>(null);
+  const [photoModal, setPhotoModal] = useState<{ slip: PackingSlipRecord } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PackingSlipRecord | null>(null);
 
   const filteredSlips = useMemo(() => {
@@ -260,51 +262,75 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="shrink-0">
+                    <div className="flex items-start gap-3 shrink-0">
+                      {slip.photoDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPhotoModal({ slip })}
+                          title="Tap to zoom Packing Slip photo"
+                          className="relative w-12 aspect-[1/1.414] rounded-lg overflow-hidden border border-slate-300 hover:border-[#10b981] bg-white shrink-0 shadow-sm transition"
+                        >
+                          <img
+                            src={slip.photoDataUrl}
+                            alt={`Slip ${slip.slipNo} preview`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      )}
                       <StatusLabel status={slip.overallStatus} compact />
                     </div>
                   </div>
 
                   {/* Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <WhatsAppShareButton
+                      photoDataUrl={slip.photoDataUrl}
+                      info={{
+                        supplierName: slip.supplierName,
+                        slipNo: slip.slipNo,
+                        vehicleNo: slip.vehicleNo,
+                        tripNo: slip.tripNo,
+                        date: slip.date,
+                        items: slip.items,
+                        totalQty: slip.totalQty,
+                      }}
+                      onNotify={onNotify}
+                      compact
+                    />
+
                     <button
                       type="button"
                       onClick={() => setExpandedId(expanded ? null : slip.id)}
-                      className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      className="min-h-[42px] px-3.5 rounded-full border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                      {expanded ? 'Hide Items' : `View Items (${slip.items.length})`}
+                      {expanded ? 'Hide Items' : `Items (${slip.items.length})`}
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onViewSlip(slip)}
-                      className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      className="min-h-[42px] px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      <Printer className="w-4 h-4 text-blue-700" />
-                      Slip & QR
+                      <Printer className="w-4 h-4 text-[#0f172a]" />
+                      Slip &amp; QR
                     </button>
 
                     {slip.photoDataUrl && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setPhotoModal({
-                            src: slip.photoDataUrl!,
-                            caption: `Slip ${slip.slipNo} · ${slip.supplierName}`,
-                          })
-                        }
-                        className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        onClick={() => setPhotoModal({ slip })}
+                        className="min-h-[42px] px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        <ImageIcon className="w-4 h-4 text-emerald-700" />
-                        Photo
+                        <ImageIcon className="w-4 h-4 text-[#10b981]" />
+                        Zoom
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => onEditSlip(slip)}
-                      className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      className="min-h-[42px] px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Edit3 className="w-4 h-4" />
                       Edit
@@ -394,9 +420,27 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       )}
 
       <PhotoViewerModal
-        src={photoModal?.src || null}
-        caption={photoModal?.caption}
+        src={photoModal?.slip.photoDataUrl || null}
+        caption={photoModal ? `Slip ${photoModal.slip.slipNo} · ${photoModal.slip.supplierName}` : undefined}
         onClose={() => setPhotoModal(null)}
+        onShareWhatsApp={
+          photoModal
+            ? () =>
+                sharePackingSlipToWhatsApp(photoModal.slip.photoDataUrl, {
+                  supplierName: photoModal.slip.supplierName,
+                  slipNo: photoModal.slip.slipNo,
+                  vehicleNo: photoModal.slip.vehicleNo,
+                  tripNo: photoModal.slip.tripNo,
+                  date: photoModal.slip.date,
+                  items: photoModal.slip.items,
+                  totalQty: photoModal.slip.totalQty,
+                }).then((outcome) => {
+                  if (outcome === 'shared') onNotify('Packing Slip shared', 'success');
+                  if (outcome === 'fallback')
+                    onNotify('Image downloaded & WhatsApp opened — attach to send!', 'info');
+                })
+            : undefined
+        }
       />
 
       <ConfirmModal

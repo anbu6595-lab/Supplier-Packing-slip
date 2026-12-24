@@ -13,6 +13,8 @@ import { formatWeightKg, parseQrText, round2 } from '../utils/weight';
 import { downloadBagQrPng } from '../utils/qrSticker';
 import { StatusLabel, statusSurfaceClasses } from './StatusLabel';
 import { PhotoViewerModal } from './PhotoViewerModal';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface AdminVerifyTabProps {
   slips: PackingSlipRecord[];
@@ -31,7 +33,7 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
   onNotify,
 }) => {
   const [query, setQuery] = useState('');
-  const [photoModal, setPhotoModal] = useState<{ src: string; caption: string } | null>(null);
+  const [photoModal, setPhotoModal] = useState<{ slip: PackingSlipRecord } | null>(null);
 
   const parsedQr = useMemo(() => {
     if (!query.includes('|') || !query.includes(':')) return null;
@@ -254,12 +256,26 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      <WhatsAppShareButton
+                        photoDataUrl={slip.photoDataUrl}
+                        info={{
+                          supplierName: slip.supplierName,
+                          slipNo: slip.slipNo,
+                          vehicleNo: slip.vehicleNo,
+                          tripNo: slip.tripNo,
+                          date: slip.date,
+                          items: slip.items,
+                          totalQty: slip.totalQty,
+                        }}
+                        onNotify={onNotify}
+                        compact
+                      />
                       <button
                         type="button"
                         onClick={() => onViewSlip(slip)}
-                        className="min-h-[42px] px-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
+                        className="min-h-[42px] px-3.5 rounded-full bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
                       >
-                        <Printer className="w-4 h-4 text-blue-700" />
+                        <Printer className="w-4 h-4 text-[#0f172a]" />
                         Open Slip
                       </button>
                       <button
@@ -275,24 +291,19 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                             onNotify(`Downloaded QR for ${item.containerCode}`, 'success')
                           )
                         }
-                        className="min-h-[42px] px-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
+                        className="min-h-[42px] px-3.5 rounded-full bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
                       >
-                        <QrCode className="w-4 h-4 text-blue-700" />
+                        <QrCode className="w-4 h-4 text-[#0f172a]" />
                         Bag QR
                       </button>
                       {slip.photoDataUrl && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setPhotoModal({
-                              src: slip.photoDataUrl!,
-                              caption: `Slip ${slip.slipNo} · ${item.containerCode}`,
-                            })
-                          }
-                          className="min-h-[42px] px-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
+                          onClick={() => setPhotoModal({ slip })}
+                          className="min-h-[42px] px-3.5 rounded-full bg-white border border-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
                         >
-                          <ImageIcon className="w-4 h-4 text-emerald-700" />
-                          Photo
+                          <ImageIcon className="w-4 h-4 text-[#10b981]" />
+                          Zoom Photo
                         </button>
                       )}
                     </div>
@@ -332,20 +343,33 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                         {formatWeightKg(slip.totalActualWeightG)}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <WhatsAppShareButton
+                        photoDataUrl={slip.photoDataUrl}
+                        info={{
+                          supplierName: slip.supplierName,
+                          slipNo: slip.slipNo,
+                          vehicleNo: slip.vehicleNo,
+                          tripNo: slip.tripNo,
+                          date: slip.date,
+                          items: slip.items,
+                          totalQty: slip.totalQty,
+                        }}
+                        onNotify={onNotify}
+                        compact
+                      />
                       {slip.photoDataUrl && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setPhotoModal({
-                              src: slip.photoDataUrl!,
-                              caption: `Slip ${slip.slipNo} · ${slip.supplierName}`,
-                            })
-                          }
-                          className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 inline-flex items-center gap-1.5"
+                          onClick={() => setPhotoModal({ slip })}
+                          title="Tap to zoom Packing Slip photo"
+                          className="w-10 aspect-[1/1.414] rounded-lg overflow-hidden border border-slate-300 hover:border-[#10b981] bg-white shrink-0 shadow-sm transition"
                         >
-                          <ImageIcon className="w-4 h-4 text-emerald-700" />
-                          Photo
+                          <img
+                            src={slip.photoDataUrl}
+                            alt={`Slip ${slip.slipNo} thumbnail`}
+                            className="w-full h-full object-cover"
+                          />
                         </button>
                       )}
                       <button
@@ -366,9 +390,27 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
       )}
 
       <PhotoViewerModal
-        src={photoModal?.src || null}
-        caption={photoModal?.caption}
+        src={photoModal?.slip.photoDataUrl || null}
+        caption={photoModal ? `Slip ${photoModal.slip.slipNo} · ${photoModal.slip.supplierName}` : undefined}
         onClose={() => setPhotoModal(null)}
+        onShareWhatsApp={
+          photoModal
+            ? () =>
+                sharePackingSlipToWhatsApp(photoModal.slip.photoDataUrl, {
+                  supplierName: photoModal.slip.supplierName,
+                  slipNo: photoModal.slip.slipNo,
+                  vehicleNo: photoModal.slip.vehicleNo,
+                  tripNo: photoModal.slip.tripNo,
+                  date: photoModal.slip.date,
+                  items: photoModal.slip.items,
+                  totalQty: photoModal.slip.totalQty,
+                }).then((outcome) => {
+                  if (outcome === 'shared') onNotify('Packing Slip shared', 'success');
+                  if (outcome === 'fallback')
+                    onNotify('Image downloaded & WhatsApp opened — attach to send!', 'info');
+                })
+            : undefined
+        }
       />
     </div>
   );

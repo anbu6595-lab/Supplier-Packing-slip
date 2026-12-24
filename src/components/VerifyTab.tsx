@@ -41,6 +41,8 @@ import { StatusLabel, statusSurfaceClasses } from './StatusLabel';
 import { ConfirmModal } from './ConfirmModal';
 import { PhotoViewerModal } from './PhotoViewerModal';
 import { PackingSlipDocument } from './PackingSlipDocument';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
+import { sharePackingSlipToWhatsApp } from '../utils/whatsappShare';
 
 interface VerifyTabProps {
   masterParts: MasterPart[];
@@ -350,9 +352,9 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
     if (!file) return;
     setCompressingPhoto(true);
     try {
-      const compressed = await compressProofPhoto(file, 900, 0.62);
+      const compressed = await compressProofPhoto(file, 960, 0.78);
       onUpdateDraft((prev) => ({ ...prev, photoDataUrl: compressed }));
-      onNotify('Proof photo saved & compressed / புகைப்படம் சேமிக்கப்பட்டது', 'success');
+      onNotify('A4 cropped slip photo saved / A4 புகைப்படம் சேமிக்கப்பட்டது', 'success');
     } catch {
       onNotify('Could not read photo file', 'error');
     } finally {
@@ -1055,53 +1057,98 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
             />
 
             {photoDataUrl ? (
-              <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPhotoPreviewOpen(true)}
-                  className="w-20 h-20 rounded-lg overflow-hidden shrink-0 border border-slate-300 bg-slate-200"
-                >
-                  <img
-                    src={photoDataUrl}
-                    alt="Proof thumbnail"
-                    className="w-full h-full object-cover"
-                  />
-                </button>
-                <div className="flex flex-wrap gap-2">
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start gap-3.5 bg-slate-50 border border-slate-200 rounded-2xl p-3">
                   <button
                     type="button"
                     onClick={() => setPhotoPreviewOpen(true)}
-                    className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold inline-flex items-center gap-1.5"
+                    title="Tap to open full-screen zoom viewer"
+                    className="relative w-28 aspect-[1/1.414] rounded-xl overflow-hidden shrink-0 border-2 border-slate-300 hover:border-[#10b981] bg-white shadow-sm group transition"
                   >
-                    <Eye className="w-4 h-4" /> View
+                    <img
+                      src={photoDataUrl}
+                      alt="A4 cropped packing slip preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-[#0f172a]/80 text-white text-[10px] font-bold py-1 text-center">
+                      Tap to Zoom
+                    </span>
                   </button>
-                  <label
-                    htmlFor="proof-photo-input"
-                    className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Camera className="w-4 h-4" /> Retake
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateDraft((prev) => ({ ...prev, photoDataUrl: null }))
-                    }
-                    className="min-h-[42px] px-3 rounded-xl text-red-600 hover:bg-red-50 text-xs font-bold"
-                  >
-                    Remove
-                  </button>
+                  <div className="flex-1 space-y-2.5 min-w-0">
+                    <div className="text-xs text-slate-600">
+                      Cropped to <strong>A4 portrait (1 : 1.414)</strong> with crisp contrast. Tap thumbnail to zoom &amp; inspect all rows.
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPhotoPreviewOpen(true)}
+                        className="min-h-[42px] px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <Eye className="w-4 h-4 text-[#0f172a]" /> Zoom View
+                      </button>
+                      <label
+                        htmlFor="proof-photo-input"
+                        className="min-h-[42px] px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4 text-[#0f172a]" /> Retake
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateDraft((prev) => ({ ...prev, photoDataUrl: null }))
+                        }
+                        className="min-h-[42px] px-3 rounded-full text-red-600 hover:bg-red-50 text-xs font-bold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
                 </div>
+
+                <WhatsAppShareButton
+                  photoDataUrl={photoDataUrl}
+                  info={{
+                    supplierName: header.supplierName,
+                    slipNo: header.slipNo,
+                    vehicleNo: header.vehicleNo,
+                    tripNo: header.tripNo,
+                    date: header.date,
+                    items,
+                    totalQty,
+                  }}
+                  onNotify={onNotify}
+                  fullWidth
+                />
               </div>
             ) : (
-              <label
-                htmlFor="proof-photo-input"
-                className="w-full min-h-[52px] rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
-              >
-                <Camera className="w-5 h-5 text-blue-700" />
-                {compressingPhoto
-                  ? 'Compressing photo...'
-                  : 'Capture / Upload Proof Photo'}
-              </label>
+              <div className="space-y-2.5">
+                <label
+                  htmlFor="proof-photo-input"
+                  className="w-full min-h-[54px] rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <Camera className="w-5 h-5 text-[#10b981]" />
+                  {compressingPhoto
+                    ? 'Cropping to A4 & enhancing...'
+                    : 'Capture / Upload Packing Slip Photo (A4 Crop)'}
+                </label>
+
+                {items.length > 0 && (
+                  <WhatsAppShareButton
+                    photoDataUrl={null}
+                    info={{
+                      supplierName: header.supplierName,
+                      slipNo: header.slipNo,
+                      vehicleNo: header.vehicleNo,
+                      tripNo: header.tripNo,
+                      date: header.date,
+                      items,
+                      totalQty,
+                    }}
+                    onNotify={onNotify}
+                    fullWidth
+                  />
+                )}
+              </div>
             )}
           </div>
 
@@ -1156,8 +1203,23 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
 
       <PhotoViewerModal
         src={photoPreviewOpen ? photoDataUrl : null}
-        caption={`Proof Photo · Slip ${header.slipNo || 'Draft'}`}
+        caption={`Packing Slip · ${header.slipNo || 'Draft'}`}
         onClose={() => setPhotoPreviewOpen(false)}
+        onShareWhatsApp={() =>
+          sharePackingSlipToWhatsApp(photoDataUrl, {
+            supplierName: header.supplierName,
+            slipNo: header.slipNo,
+            vehicleNo: header.vehicleNo,
+            tripNo: header.tripNo,
+            date: header.date,
+            items,
+            totalQty,
+          }).then((outcome) => {
+            if (outcome === 'shared') onNotify('Packing Slip shared', 'success');
+            if (outcome === 'fallback')
+              onNotify('Image downloaded & WhatsApp opened — attach to send!', 'info');
+          })
+        }
       />
     </div>
   );
