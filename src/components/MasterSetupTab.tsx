@@ -10,17 +10,21 @@ import {
   X,
   Check,
   FileSpreadsheet,
+  FileDown,
 } from 'lucide-react';
 import { MasterPart } from '../types';
 import {
-  escapeCsvCell,
   formatWeightKg,
   generateId,
   getToleranceRule,
   parseCsvLine,
   round2,
 } from '../utils/weight';
-import { triggerCsvDownload } from '../utils/qrSticker';
+import {
+  downloadMasterSampleTemplate,
+  exportMasterPartsExcel,
+  importMasterExcelFile,
+} from '../utils/excel';
 import { ToleranceNote } from './ToleranceNote';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -44,12 +48,14 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
   const [description, setDescription] = useState('');
   const [unitWeightG, setUnitWeightG] = useState('');
   const [palletQty, setPalletQty] = useState('100');
+  const [tolerancePct, setTolerancePct] = useState('');
 
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'missing'>('all');
 
   const [importText, setImportText] = useState('');
-  const [showImport, setShowImport] = useState(false);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<MasterPart | null>(null);
 
@@ -66,6 +72,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
       setDescription(target.description);
       setUnitWeightG(target.unitWeightG > 0 ? String(target.unitWeightG) : '');
       setPalletQty(String(target.palletQty || 1));
+      setTolerancePct(target.tolerancePct && target.tolerancePct > 0 ? String(target.tolerancePct) : '');
       setTimeout(() => {
         weightInputRef.current?.focus();
         weightInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -93,10 +100,14 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
   const parsedWeight = parseFloat(unitWeightG);
   const parsedPalletQty = parseInt(palletQty, 10);
+  const parsedCustomTol = parseFloat(tolerancePct);
   const validWeight = Number.isFinite(parsedWeight) && parsedWeight > 0 ? parsedWeight : 0;
   const validPalletQty = Number.isFinite(parsedPalletQty) && parsedPalletQty > 0 ? parsedPalletQty : 0;
+  const validCustomTol =
+    Number.isFinite(parsedCustomTol) && parsedCustomTol > 0 ? round2(parsedCustomTol) : undefined;
   const stdPalletWeightG = round2(validWeight * validPalletQty);
-  const previewRule = validWeight > 0 ? getToleranceRule(validWeight, stdPalletWeightG) : null;
+  const previewRule =
+    validWeight > 0 ? getToleranceRule(validWeight, stdPalletWeightG, validCustomTol) : null;
 
   const resetForm = () => {
     setEditingId(null);
@@ -104,6 +115,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
     setDescription('');
     setUnitWeightG('');
     setPalletQty('100');
+    setTolerancePct('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -140,6 +152,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
               description: cleanDesc,
               unitWeightG: weightVal,
               palletQty: qtyVal,
+              tolerancePct: validCustomTol,
               updatedAt: now,
             }
           : p
@@ -153,6 +166,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
         description: cleanDesc,
         unitWeightG: weightVal,
         palletQty: qtyVal,
+        tolerancePct: validCustomTol,
         updatedAt: now,
       };
       onSaveParts([newPart, ...parts]);
@@ -167,6 +181,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
     setDescription(part.description);
     setUnitWeightG(part.unitWeightG > 0 ? String(part.unitWeightG) : '');
     setPalletQty(String(part.palletQty || 1));
+    setTolerancePct(part.tolerancePct && part.tolerancePct > 0 ? String(part.tolerancePct) : '');
     setTimeout(() => {
       if (focusWeight) {
         weightInputRef.current?.focus();
@@ -181,11 +196,33 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
     if (!deleteTarget) return;
     onSaveParts(parts.filter((p) => p.id !== deleteTarget.id));
     if (editingId === deleteTarget.id) resetForm();
-    onNotify(`Deleted ${deleteTarget.partNo}`, 'info');
+    onNotify(`Removed ${deleteTarget.partNo} / நீக்கப்பட்டது`, 'info');
     setDeleteTarget(null);
   };
 
-  const processImportedText = (rawText: string) => {
+  const handleExcelFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingExcel(true);
+    try {
+      const result = await importMasterExcelFile(file, parts);
+      onSaveParts(result.parts);
+      onNotify(
+        `Excel imported: ${result.added} new, ${result.updated} updated`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to read Excel file',
+        'error'
+      );
+    } finally {
+      setImportingExcel(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const processPastedText = (rawText: string) => {
     const lines = rawText
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -211,7 +248,6 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
       const first = (cols[0] || '').trim();
       const lowerFirst = first.toLowerCase();
-      // Skip common CSV header rows
       if (
         idx === 0 &&
         (lowerFirst === 'part no' ||
@@ -227,7 +263,8 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
       const desc = (cols[1] || '').trim();
       const maybeWeight = cols[2] !== undefined ? parseFloat(cols[2]) : NaN;
-      const maybeQty = cols[3] !== undefined ? parseInt(cols[3], 10) : NaN;
+      const maybeTol = cols[3] !== undefined ? parseFloat(cols[3]) : NaN;
+      const maybeQty = cols[4] !== undefined ? parseInt(cols[4], 10) : NaN;
 
       const existing = nextMap.get(cleanPartNo);
       if (existing) {
@@ -238,6 +275,10 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
             Number.isFinite(maybeWeight) && maybeWeight > 0
               ? round2(maybeWeight)
               : existing.unitWeightG,
+          tolerancePct:
+            Number.isFinite(maybeTol) && maybeTol > 0
+              ? round2(maybeTol)
+              : existing.tolerancePct,
           palletQty:
             Number.isFinite(maybeQty) && maybeQty > 0
               ? maybeQty
@@ -254,6 +295,10 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
             Number.isFinite(maybeWeight) && maybeWeight > 0
               ? round2(maybeWeight)
               : 0,
+          tolerancePct:
+            Number.isFinite(maybeTol) && maybeTol > 0
+              ? round2(maybeTol)
+              : undefined,
           palletQty:
             Number.isFinite(maybeQty) && maybeQty > 0 ? maybeQty : 100,
           updatedAt: now,
@@ -264,77 +309,107 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
     onSaveParts(Array.from(nextMap.values()));
     setImportText('');
-    setShowImport(false);
-    onNotify(
-      `Imported: ${addedCount} new, ${updatedCount} updated`,
-      'success'
-    );
+    setShowPasteBox(false);
+    onNotify(`Imported: ${addedCount} new, ${updatedCount} updated`, 'success');
   };
 
-  const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      processImportedText(String(reader.result || ''));
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-    reader.readAsText(file);
+  const handleExportExcel = () => {
+    if (parts.length === 0) {
+      onNotify('No master parts to export / பதிவிறக்க தரவு இல்லை', 'error');
+      return;
+    }
+    exportMasterPartsExcel(parts);
+    onNotify('Master Excel (.xlsx) downloaded / எக்செல் பதிவிறக்கப்பட்டது', 'success');
   };
 
-  const handleExportMasterCsv = () => {
-    const headers = [
-      'Part No',
-      'Description',
-      '1 Pc Weight (g)',
-      'Pallet Qty (Nos)',
-      'Std Pallet Weight (g)',
-      'Std Pallet Weight (kg)',
-      'Auto Tolerance (±g)',
-    ];
-    const rows = parts.map((p) => {
-      const stdG = round2(p.unitWeightG * p.palletQty);
-      const tolG = p.unitWeightG > 0 ? getToleranceRule(p.unitWeightG, stdG).toleranceG : 0;
-      return [
-        escapeCsvCell(p.partNo),
-        escapeCsvCell(p.description),
-        escapeCsvCell(p.unitWeightG),
-        escapeCsvCell(p.palletQty),
-        escapeCsvCell(stdG),
-        escapeCsvCell((stdG / 1000).toFixed(3)),
-        escapeCsvCell(tolG),
-      ].join(',');
-    });
-    triggerCsvDownload('master_parts_list.csv', [headers.join(','), ...rows].join('\n'));
-    onNotify('Master CSV downloaded / மாஸ்டர் CSV பதிவிறக்கப்பட்டது', 'success');
+  const handleSampleTemplate = () => {
+    downloadMasterSampleTemplate();
+    onNotify('Sample Excel template downloaded / மாதிரி கோப்பு பதிவிறக்கப்பட்டது', 'info');
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Excel Import / Export Action Card */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+            <FileSpreadsheet className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+              Excel Import & Export / எக்செல் பதிவேற்றம் & பதிவிறக்கம்
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Supports <span className="font-mono font-semibold">.xlsx</span>,{' '}
+              <span className="font-mono font-semibold">.xls</span>, and{' '}
+              <span className="font-mono font-semibold">.csv</span> files with Part No, Part Name, Unit Weight (g), Tolerance %, and Pallet Qty.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleExcelFileChange}
+            className="hidden"
+            id="master-excel-upload"
+          />
+          <label
+            htmlFor="master-excel-upload"
+            className="min-h-[46px] px-5 rounded-full bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer transition whitespace-nowrap shadow-sm"
+          >
+            <Upload className="w-4 h-4 text-[#10b981]" />
+            {importingExcel ? 'Importing...' : 'Import Excel / எக்செல் பதிவேற்று'}
+          </label>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="min-h-[46px] px-5 rounded-full bg-[#10b981] hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition whitespace-nowrap shadow-sm"
+          >
+            <Download className="w-4 h-4" />
+            Download Excel / எக்செல் பதிவிறக்கு
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSampleTemplate}
+            className="min-h-[46px] px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs inline-flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <FileDown className="w-4 h-4 text-slate-600" />
+            Download Sample Template
+          </button>
+        </div>
+      </section>
+
       {/* Tolerance Rule Banner */}
       <ToleranceNote />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Add / Edit Part Form + CSV Import */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Add / Edit Part Form */}
         <div className="lg:col-span-5 space-y-5">
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4"
+            className={`bg-white rounded-2xl p-5 shadow-sm space-y-4 border-2 transition ${
+              editingId ? 'border-[#10b981]' : 'border-slate-200'
+            }`}
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="text-lg font-extrabold text-slate-900">
                   {editingId ? 'Edit Part / பார்ட் திருத்து' : 'Add Master Part / புதிய பார்ட்'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Standard pallet weight & tolerance calculate automatically
+                  Leave Tolerance % blank to use automatic rule
                 </p>
               </div>
               {editingId && (
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="min-h-[40px] px-3 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 inline-flex items-center gap-1"
+                  className="min-h-[40px] px-3.5 rounded-full border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <X className="w-4 h-4" />
                   Cancel
@@ -370,10 +445,10 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    1 Pc Weight (g) / 1 பீஸ் எடை
+                    Unit Wt (g) / எடை
                   </label>
                   <input
                     ref={weightInputRef}
@@ -384,7 +459,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                     value={unitWeightG}
                     onChange={(e) => setUnitWeightG(e.target.value)}
                     placeholder="e.g. 45.5"
-                    className={`w-full min-h-[48px] px-3.5 rounded-xl border font-mono text-base font-semibold tabular-nums text-slate-900 ${
+                    className={`w-full min-h-[48px] px-3 rounded-xl border font-mono text-base font-semibold tabular-nums text-slate-900 ${
                       editingId && validWeight <= 0
                         ? 'border-red-400 bg-red-50'
                         : 'border-slate-300 bg-white'
@@ -394,7 +469,23 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Pallet Qty (Nos) / பேலட் எண்.
+                    Tolerance %
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    inputMode="decimal"
+                    value={tolerancePct}
+                    onChange={(e) => setTolerancePct(e.target.value)}
+                    placeholder="Auto"
+                    className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 bg-white font-mono text-base font-semibold tabular-nums text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Pallet Qty
                   </label>
                   <input
                     type="number"
@@ -403,8 +494,8 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                     inputMode="numeric"
                     value={palletQty}
                     onChange={(e) => setPalletQty(e.target.value)}
-                    placeholder="e.g. 100"
-                    className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 bg-white font-mono text-base font-semibold tabular-nums text-slate-900"
+                    placeholder="100"
+                    className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 bg-white font-mono text-base font-semibold tabular-nums text-slate-900"
                   />
                 </div>
               </div>
@@ -413,7 +504,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-600">
-                    Std Pallet Weight / பேலட் நிலையான எடை
+                    Std Pallet Weight / பேலட் எடை
                   </span>
                   <span className="font-mono font-bold text-slate-900 text-sm tabular-nums">
                     {validWeight > 0 && validPalletQty > 0
@@ -423,17 +514,17 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                 </div>
                 <div className="flex items-center justify-between text-xs border-t border-slate-200 pt-2">
                   <span className="font-semibold text-slate-600">
-                    Auto Tolerance / தானியங்கி சகிப்புத்தன்மை
+                    Tolerance / சகிப்புத்தன்மை
                   </span>
-                  <span className="font-mono font-bold text-blue-800 tabular-nums">
+                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
                     {previewRule
-                      ? `±${previewRule.toleranceG} g (${previewRule.pct}%)`
-                      : 'Set 1 Pc Weight'}
+                      ? `±${previewRule.toleranceG} g (±${previewRule.pct}%)`
+                      : 'Set Unit Weight'}
                   </span>
                 </div>
                 {previewRule && (
                   <div className="text-[11px] text-slate-500">
-                    Rule applied: {previewRule.ruleLabelEn} · {previewRule.ruleLabelTa}
+                    {previewRule.ruleLabelEn} · {previewRule.ruleLabelTa}
                   </div>
                 )}
               </div>
@@ -441,90 +532,60 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[52px] rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
+              className="w-full min-h-[52px] rounded-full bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
             >
-              {editingId ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-              {editingId ? 'Save Part Changes / மாற்றங்களை சேமி' : 'Save Part / பார்ட் சேமி'}
+              {editingId ? <Check className="w-5 h-5 text-[#10b981]" /> : <Plus className="w-5 h-5 text-[#10b981]" />}
+              {editingId ? 'Save Changes / மாற்றங்களை சேமி' : 'Save Part / பார்ட் சேமி'}
             </button>
           </form>
 
-          {/* CSV / Text Paste Import Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3.5">
+          {/* Optional Text Paste Quick Import */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
             <button
               type="button"
-              onClick={() => setShowImport((v) => !v)}
-              className="w-full flex items-center justify-between text-left min-h-[44px]"
+              onClick={() => setShowPasteBox((v) => !v)}
+              className="w-full flex items-center justify-between text-left min-h-[40px]"
             >
-              <div className="flex items-center gap-2.5">
-                <FileSpreadsheet className="w-5 h-5 text-blue-700 shrink-0" />
-                <div>
-                  <div className="text-sm font-bold text-slate-900">
-                    Import Master List (CSV / Paste)
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    CSV பதிவேற்றம் அல்லது உரை ஒட்டுக (Part No, Description)
-                  </div>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-blue-700">
-                {showImport ? 'Hide' : 'Open'}
+              <span className="text-sm font-bold text-slate-900">
+                Quick Text Paste Import / உரை ஒட்டுக
+              </span>
+              <span className="text-xs font-bold text-emerald-700">
+                {showPasteBox ? 'Hide' : 'Open'}
               </span>
             </button>
 
-            {showImport && (
+            {showPasteBox && (
               <div className="space-y-3 pt-2 border-t border-slate-200">
-                <div className="text-xs text-slate-600 leading-relaxed">
-                  Format: <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">Part No, Description</code>{' '}
-                  (optional 3rd/4th columns: <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">Weight_g, Pallet_Qty</code>).
-                  Parts without weight are highlighted and blocked from weight check until updated.
-                </div>
-
-                <div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".csv,.txt"
-                    onChange={handleCsvFile}
-                    className="hidden"
-                    id="master-csv-upload"
-                  />
-                  <label
-                    htmlFor="master-csv-upload"
-                    className="w-full min-h-[48px] rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 text-blue-800 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
-                  >
-                    <Upload className="w-4 h-4" />
-                    Upload CSV File / CSV கோப்பை தேர்ந்தெடுக்கவும்
-                  </label>
-                </div>
-
+                <p className="text-xs text-slate-600">
+                  Format: <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">Part No, Part Name, Unit Weight (g), Tolerance %, Pallet Qty</code>
+                </p>
                 <textarea
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
                   rows={4}
-                  placeholder={`BRK-101, Front Brake Bracket\nBOL-205, Hex Flange Bolt M8, 18.5, 500\nHSG-310, Gear Housing Cover, 280, 40`}
+                  placeholder={`BRK-101, Front Brake Bracket, 45.5, 1.0, 100\nBOL-205, Hex Flange Bolt M8, 18.5, , 500`}
                   className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-900 placeholder:text-slate-400"
                 />
-
                 <button
                   type="button"
-                  onClick={() => processImportedText(importText)}
+                  onClick={() => processPastedText(importText)}
                   disabled={!importText.trim()}
-                  className="w-full min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm transition"
+                  className="w-full min-h-[46px] rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm transition"
                 >
-                  Import Pasted Rows / ஒட்டிய தரவை சேர்க்கவும்
+                  Import Pasted Rows / சேர்க்கவும்
                 </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Master Parts Directory */}
+        {/* Right: Master Parts Directory with Edit & Remove Buttons */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-200 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Master Parts List / மாஸ்டர் பட்டியல்
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  Part No Master List / பார்ட் மாஸ்டர் பட்டியல்
                 </h2>
                 <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                   {parts.length} parts ·{' '}
@@ -533,17 +594,6 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                   </span>
                 </div>
               </div>
-
-              {parts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportMasterCsv}
-                  className="min-h-[44px] px-4 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <Download className="w-4 h-4" />
-                  Export CSV
-                </button>
-              )}
             </div>
 
             {missingCount > 0 && (
@@ -553,8 +603,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                   <span className="font-bold">
                     {missingCount} part(s) have missing weight (≤ 0 g).
                   </span>{' '}
-                  Weight check is blocked for these parts until weight is entered. /
-                  எடை இல்லாத பார்ட்களுக்கு எடை சரிபார்ப்பு தடுக்கப்படும்.
+                  Weight check is blocked until weight is set. / எடை இல்லாத பார்ட்களுக்கு சரிபார்ப்பு தடுக்கப்படும்.
                 </div>
               </div>
             )}
@@ -571,13 +620,13 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl shrink-0">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-full shrink-0">
                 <button
                   type="button"
                   onClick={() => setFilterMode('all')}
-                  className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  className={`min-h-[38px] px-4 rounded-full text-xs font-bold transition whitespace-nowrap ${
                     filterMode === 'all'
-                      ? 'bg-white text-slate-900 shadow-sm'
+                      ? 'bg-[#0f172a] text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -586,7 +635,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setFilterMode('missing')}
-                  className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  className={`min-h-[38px] px-4 rounded-full text-xs font-bold transition whitespace-nowrap ${
                     filterMode === 'missing'
                       ? 'bg-red-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-red-700'
@@ -607,7 +656,7 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
               </div>
               <p className="text-sm text-slate-500 max-w-sm mx-auto">
                 {parts.length === 0
-                  ? 'Add a part using the form or import a CSV list to start verifying supplier weights.'
+                  ? 'Add a part using the form or tap Import Excel (.xlsx / .xls / .csv) above.'
                   : 'Try clearing the search query or switching filter.'}
               </p>
             </div>
@@ -618,13 +667,18 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                 const stdPalletG = round2(part.unitWeightG * part.palletQty);
                 const rule = isMissing
                   ? null
-                  : getToleranceRule(part.unitWeightG, stdPalletG);
+                  : getToleranceRule(part.unitWeightG, stdPalletG, part.tolerancePct);
+                const isEditingThis = editingId === part.id;
 
                 return (
                   <div
                     key={part.id}
                     className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                      isMissing ? 'bg-red-50/70' : 'hover:bg-slate-50'
+                      isEditingThis
+                        ? 'bg-emerald-50/70'
+                        : isMissing
+                          ? 'bg-red-50/70'
+                          : 'hover:bg-slate-50'
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
@@ -638,6 +692,11 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                             Weight Missing / எடை இல்லை
                           </span>
                         )}
+                        {part.tolerancePct && part.tolerancePct > 0 && (
+                          <span className="text-[11px] font-bold text-emerald-700">
+                            Custom ±{part.tolerancePct}%
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm text-slate-700 break-words">
                         {part.description || '—'}
@@ -647,42 +706,43 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
                           1 Pc: {isMissing ? '0 g' : `${part.unitWeightG} g`}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono">Pallet Qty: {part.palletQty}</span>
+                        <span className="font-mono">Pallet: {part.palletQty}</span>
                         {!isMissing && rule && (
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono font-semibold text-slate-900">
-                              Std Pallet: {formatWeightKg(stdPalletG)}
+                              Std: {formatWeightKg(stdPalletG)}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-mono text-blue-700 font-semibold">
-                              Tol: ±{rule.toleranceG} g
+                            <span className="font-mono text-emerald-700 font-semibold">
+                              Tol: ±{rule.toleranceG} g ({rule.pct}%)
                             </span>
                           </>
                         )}
                       </div>
                     </div>
 
+                    {/* Clear Edit & Remove Action Buttons on every row */}
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => startEdit(part, isMissing)}
-                        className={`min-h-[44px] px-3.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition ${
+                        className={`min-h-[42px] px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                           isMissing
                             ? 'bg-red-600 hover:bg-red-700 text-white'
-                            : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+                            : 'bg-[#0f172a] hover:bg-slate-800 text-white'
                         }`}
                       >
-                        <Edit3 className="w-4 h-4" />
-                        {isMissing ? 'Set Weight' : 'Edit'}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        {isMissing ? 'Set Weight' : 'Edit / திருத்து'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(part)}
-                        className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-300 bg-white text-red-600 hover:bg-red-50 hover:border-red-300 flex items-center justify-center transition"
-                        aria-label={`Delete ${part.partNo}`}
+                        className="min-h-[42px] px-4 rounded-full border border-red-300 bg-white text-red-700 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove / நீக்கு
                       </button>
                     </div>
                   </div>
@@ -695,13 +755,13 @@ export const MasterSetupTab: React.FC<MasterSetupTabProps> = ({
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete Part? / பார்ட்டை நீக்கவா?"
+        title="Remove Part? / பார்ட்டை நீக்கவா?"
         description={
           deleteTarget
-            ? `Remove ${deleteTarget.partNo} (${deleteTarget.description}) from the master list? Past saved packing slips will keep their recorded values.`
+            ? `Remove ${deleteTarget.partNo} (${deleteTarget.description}) from the Part No Master list? Existing saved packing slips will keep their recorded values.`
             : ''
         }
-        confirmLabel="Delete / நீக்கு"
+        confirmLabel="Remove / நீக்கு"
         destructive
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}

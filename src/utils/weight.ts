@@ -35,8 +35,25 @@ export function formatContainerCode(type: ContainerType, seq: number): string {
  * - <= 20g: ±1.5% (min ±5g)
  * - 21–200g: ±1.0% (min ±10g)
  * - > 200g: ±0.5% (min ±20g)
+ * If customTolerancePct (> 0) is provided, it overrides the percentage while keeping min 0g.
  */
-export function getToleranceRule(unitWeightG: number, targetWeightG: number): ToleranceRuleResult {
+export function getToleranceRule(
+  unitWeightG: number,
+  targetWeightG: number,
+  customTolerancePct?: number
+): ToleranceRuleResult {
+  if (customTolerancePct !== undefined && customTolerancePct > 0) {
+    const pct = round2(customTolerancePct);
+    const tolG = round2(Math.max(0, targetWeightG) * (pct / 100));
+    return {
+      pct,
+      minG: 0,
+      toleranceG: tolG,
+      ruleLabelEn: `Custom: ±${pct}%`,
+      ruleLabelTa: `தனிப்பயன்: ±${pct}%`,
+    };
+  }
+
   let pct = 0.5;
   let minG = 20;
   let ruleLabelEn = '> 200g: ±0.5% (min ±20g)';
@@ -70,11 +87,12 @@ export function calculateVerification(
   unitWeightG: number,
   supplierQty: number,
   actualWeightInput: number,
-  unit: WeightUnit
+  unit: WeightUnit,
+  customTolerancePct?: number
 ): VerificationCalculation {
   const stdWeightG = round2(unitWeightG * supplierQty);
   const actualWeightG = round2(unit === 'kg' ? actualWeightInput * 1000 : actualWeightInput);
-  const rule = getToleranceRule(unitWeightG, stdWeightG);
+  const rule = getToleranceRule(unitWeightG, stdWeightG, customTolerancePct);
   const minAllowedG = round2(Math.max(0, stdWeightG - rule.toleranceG));
   const maxAllowedG = round2(stdWeightG + rule.toleranceG);
   const diffG = round2(actualWeightG - stdWeightG);

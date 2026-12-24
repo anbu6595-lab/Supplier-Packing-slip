@@ -53,17 +53,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[48px] px-5 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-sm hover:bg-slate-50 active:scale-[0.99] transition whitespace-nowrap"
+            className="min-h-[48px] px-5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold text-sm hover:bg-slate-50 active:scale-[0.99] transition whitespace-nowrap"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`min-h-[48px] px-5 rounded-xl font-bold text-sm text-white active:scale-[0.99] transition whitespace-nowrap ${
+            className={`min-h-[48px] px-5 rounded-full font-bold text-sm text-white active:scale-[0.99] transition whitespace-nowrap ${
               destructive
                 ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-blue-700 hover:bg-blue-800'
+                : 'bg-[#0f172a] hover:bg-slate-800'
             }`}
           >
             {confirmLabel}

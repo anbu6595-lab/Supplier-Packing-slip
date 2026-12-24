@@ -7,9 +7,6 @@ import {
   ChevronRight,
   Search,
   AlertTriangle,
-  QrCode,
-  Edit3,
-  Trash2,
   Camera,
   CheckCircle2,
   Eye,
@@ -19,6 +16,7 @@ import {
   Box,
   Layers,
   Archive,
+  Printer,
 } from 'lucide-react';
 import {
   ContainerType,
@@ -42,6 +40,7 @@ import { compressProofPhoto, estimateDataUrlKb } from '../utils/photo';
 import { StatusLabel, statusSurfaceClasses } from './StatusLabel';
 import { ConfirmModal } from './ConfirmModal';
 import { PhotoViewerModal } from './PhotoViewerModal';
+import { PackingSlipDocument } from './PackingSlipDocument';
 
 interface VerifyTabProps {
   masterParts: MasterPart[];
@@ -52,6 +51,7 @@ interface VerifyTabProps {
   onJumpToMasterPart: (partId: string) => void;
   onJumpToMaster: () => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+  suppressInlinePrint?: boolean;
 }
 
 const CONTAINER_ICONS: Record<ContainerType, React.ReactNode> = {
@@ -70,6 +70,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
   onJumpToMasterPart,
   onJumpToMaster,
   onNotify,
+  suppressInlinePrint = false,
 }) => {
   const { header, items, photoDataUrl, counters, editingSlipId } = draft;
 
@@ -147,7 +148,8 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
       selectedPart.unitWeightG,
       parsedQty,
       parsedActual,
-      weightUnit
+      weightUnit,
+      selectedPart.tolerancePct
     );
   }, [selectedPart, partMissingWeight, parsedQty, parsedActual, weightUnit]);
 
@@ -390,7 +392,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
     <div className="space-y-5">
       {/* Re-editing indicator bar when modifying a finalized slip */}
       {editingSlipId && (
-        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="text-sm font-bold text-amber-950">
             Re-editing Finalized Slip #{header.slipNo} / சிலிப் திருத்தப்படுகிறது
             <div className="text-xs font-normal text-amber-800 mt-0.5">
@@ -400,7 +402,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
           <button
             type="button"
             onClick={onRequestNewSlip}
-            className="min-h-[42px] px-4 rounded-xl border border-amber-400 bg-white text-amber-900 font-bold text-xs inline-flex items-center gap-1.5 hover:bg-amber-100 whitespace-nowrap"
+            className="min-h-[42px] px-4 rounded-full border border-amber-400 bg-white text-amber-900 font-bold text-xs inline-flex items-center gap-1.5 hover:bg-amber-100 whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Cancel Edit
@@ -409,7 +411,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
       )}
 
       {/* 1. Common Packing Slip Header */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 no-print">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900">
@@ -420,29 +422,27 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {items.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleHeaderLock}
-                className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
-                  header.locked
-                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'
-                }`}
-              >
-                {header.locked ? (
-                  <>
-                    <Unlock className="w-4 h-4" />
-                    Unlock / Edit
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    Lock Fields
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={toggleHeaderLock}
+              className={`min-h-[42px] px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 transition whitespace-nowrap shadow-sm ${
+                header.locked
+                  ? 'border border-slate-300 bg-white text-[#0f172a] hover:bg-slate-100'
+                  : 'bg-[#0f172a] hover:bg-slate-800 text-white'
+              }`}
+            >
+              {header.locked ? (
+                <>
+                  <Unlock className="w-4 h-4 text-[#10b981]" />
+                  Unlock Header / தலைப்பை திற
+                </>
+              ) : (
+                <>
+                  <Lock className="w-4 h-4 text-[#10b981]" />
+                  Lock Header / தலைப்பை லாக் செய்
+                </>
+              )}
+            </button>
           </div>
         </div>
 
@@ -531,9 +531,9 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
       </section>
 
       {/* Main 2-column Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left: Entry Form + Live Validation Card */}
-        <section className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start print:block">
+        {/* Left: Entry Form + Live Validation Card (hidden on A4 print) */}
+        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-5 no-print">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base sm:text-lg font-bold text-slate-900">
               {editingItemId
@@ -564,9 +564,9 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                     key={type}
                     type="button"
                     onClick={() => selectContainerType(type)}
-                    className={`min-h-[60px] px-2.5 py-2 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.98] ${
+                    className={`min-h-[60px] px-2.5 py-2 rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.98] ${
                       active
-                        ? 'border-blue-700 bg-blue-700 text-white shadow-sm'
+                        ? 'border-[#0f172a] bg-[#0f172a] text-white shadow-sm'
                         : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-300 hover:bg-slate-100'
                     }`}
                   >
@@ -578,7 +578,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                     </div>
                     <span
                       className={`text-[11px] font-medium ${
-                        active ? 'text-blue-100' : 'text-slate-500'
+                        active ? 'text-[#10b981]' : 'text-slate-500'
                       }`}
                     >
                       {CONTAINER_META[type].labelTa}
@@ -594,7 +594,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                 <span className="text-xs font-bold text-slate-600 pl-1">
                   Active ID:
                 </span>
-                <span className="font-mono text-lg font-extrabold text-blue-800 tabular-nums">
+                <span className="font-mono text-lg font-extrabold text-[#0f172a] tabular-nums">
                   {activeContainerCode}
                 </span>
               </div>
@@ -602,7 +602,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                 <button
                   type="button"
                   onClick={handlePrevSeq}
-                  className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 flex items-center justify-center active:scale-95"
+                  className="min-h-[44px] min-w-[44px] rounded-full border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 flex items-center justify-center active:scale-95"
                   aria-label="Previous container number"
                 >
                   <Minus className="w-4 h-4" />
@@ -610,9 +610,9 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
                 <button
                   type="button"
                   onClick={handleNextSeq}
-                  className="min-h-[44px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1 active:scale-95 whitespace-nowrap"
+                  className="min-h-[44px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1 active:scale-95 whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4 text-[#10b981]" />
                   Next #
                 </button>
               </div>
@@ -920,156 +920,114 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
             </div>
           )}
 
-          {/* Add / Update Item CTA */}
+          {/* Add / Update Item CTA — auto-fills the Packing Slip table */}
           <button
             type="button"
             onClick={handleAddOrUpdateItem}
             disabled={!liveCalc || partMissingWeight}
-            className="w-full min-h-[54px] rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
+            className="w-full min-h-[54px] rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
           >
-            <Plus className="w-5 h-5" />
+            <Plus className="w-5 h-5 text-[#10b981]" />
             {editingItemId
-              ? 'Update Container Item / மாற்றத்தை சேமி'
-              : `Add ${activeContainerCode} to Slip / சிலிப்பில் சேர்`}
+              ? 'Update Entry / மாற்றத்தை சேமி'
+              : `Add / சேர் (${activeContainerCode})`}
           </button>
         </section>
 
-        {/* Right: Multi-part Draft Table + Proof Photo + Loading Complete */}
-        <section className="lg:col-span-6 space-y-5">
-          {/* Draft Items List */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        {/* Right: Auto-Generated A4 Packing Slip Table + Proof Photo + Loading Complete */}
+        <section className="lg:col-span-7 space-y-5 print:space-y-0">
+          {/* Auto-Generated Packing Slip Card */}
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none">
+            <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                  Draft Slip Items / சேர்க்கப்பட்ட பட்டியல் ({items.length})
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  Auto-Generated Packing Slip / தானியங்கி பேக்கிங் சிலிப்
                 </h2>
-                {items.length > 0 && (
-                  <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                    Total Qty: <strong className="font-mono">{totalQty}</strong> Nos ·{' '}
-                    Actual: <strong className="font-mono">{formatWeightKg(totalActualG)}</strong>
-                  </div>
-                )}
+                <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                  {items.length} entries · Qty: <strong className="font-mono">{totalQty}</strong> Nos ·{' '}
+                  Actual: <strong className="font-mono">{formatWeightKg(totalActualG)}</strong>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={items.length === 0}
+                className="min-h-[42px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+              >
+                <Printer className="w-4 h-4 text-[#10b981]" />
+                Print A4 Slip / அச்சிடு
+              </button>
             </div>
 
-            {items.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <div className="text-sm font-bold text-slate-800">
-                  No items checked yet / இதுவரை பொருள் சேர்க்கவில்லை
-                </div>
-                <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                  Pick a container button, search a Part No, enter Qty & Actual Weight, then tap Add to Slip.
-                </p>
+            {/* Compact Printable A4 Packing Slip */}
+            <div className={`p-3 sm:p-4 print:p-0 ${suppressInlinePrint ? 'no-print' : ''}`}>
+              <PackingSlipDocument
+                header={{
+                  supplierName: header.supplierName,
+                  slipNo: header.slipNo,
+                  vehicleNo: header.vehicleNo,
+                  tripNo: header.tripNo,
+                  date: header.date,
+                }}
+                items={items}
+                onDeleteItem={(item) => setDeleteItemTarget(item)}
+                onEditItem={(item) => handleEditDraftItem(item)}
+                onDownloadBagQr={(item) =>
+                  downloadBagQrPng(item, {
+                    supplierName: header.supplierName,
+                    slipNo: header.slipNo,
+                    vehicleNo: header.vehicleNo,
+                    tripNo: header.tripNo,
+                    date: header.date,
+                  }).then(() =>
+                    onNotify(`Downloaded Bag QR for ${item.containerCode}`, 'success')
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          {/* Non-OK weight verification summary (screen-only) */}
+          {items.length > 0 && nonOkItems.length > 0 && (
+            <div className="bg-white border border-red-300 rounded-2xl p-4 shadow-sm space-y-2 no-print">
+              <div className="flex items-center gap-2 text-sm font-bold text-red-800">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                Weight Issues Found ({nonOkItems.length}) / எடை வேறுபாடு
               </div>
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {items.map((item) => (
+              <div className="space-y-1.5">
+                {nonOkItems.map((it) => (
                   <div
-                    key={item.id}
-                    className={`p-4 space-y-2.5 ${
-                      item.status === 'SHORTAGE'
-                        ? 'bg-red-50/40'
-                        : item.status === 'EXCESS'
-                          ? 'bg-amber-50/40'
-                          : ''
-                    }`}
+                    key={it.id}
+                    className={`rounded-xl px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 border ${statusSurfaceClasses(
+                      it.status
+                    )}`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-mono text-sm font-extrabold text-blue-800">
-                            {item.containerCode}
-                          </span>
-                          <span className="text-xs text-slate-400">·</span>
-                          <span className="font-mono text-sm font-bold text-slate-900">
-                            {item.partNo}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-600 truncate">
-                          {item.description}
-                        </div>
-                      </div>
-                      <StatusLabel status={item.status} compact />
+                    <div className="font-mono font-bold">
+                      {it.containerCode} · {it.partNo}
                     </div>
-
-                    <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                      <div>
-                        <span className="text-slate-500">Qty: </span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {item.supplierQty} Nos
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Std: </span>
-                        <span className="font-mono font-semibold text-slate-800">
-                          {formatWeightKg(item.stdWeightG)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Act: </span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {formatWeightKg(item.actualWeightG)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {item.status === 'SHORTAGE' && (
-                      <div className="text-xs font-bold text-red-700 tabular-nums">
-                        Missing: {item.missingNos} Nos ({round2(item.diffG)} g · Tol ±{item.toleranceG} g)
-                      </div>
-                    )}
-                    {item.status === 'EXCESS' && (
-                      <div className="text-xs font-bold text-amber-700 tabular-nums">
-                        Excess: +{item.extraNos} Nos (+{round2(item.diffG)} g · Tol ±{item.toleranceG} g)
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="font-bold">
+                        {it.status === 'SHORTAGE'
+                          ? `Missing ${it.missingNos} Nos (${round2(it.diffG)} g)`
+                          : `Excess +${it.extraNos} Nos (+${round2(it.diffG)} g)`}
+                      </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          downloadBagQrPng(item, {
-                            supplierName: header.supplierName,
-                            slipNo: header.slipNo,
-                            vehicleNo: header.vehicleNo,
-                            tripNo: header.tripNo,
-                            date: header.date,
-                          }).then(() =>
-                            onNotify(`Downloaded Bag QR for ${item.containerCode}`, 'success')
-                          )
-                        }
-                        className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                        onClick={() => handleEditDraftItem(it)}
+                        className="underline font-bold"
                       >
-                        <QrCode className="w-4 h-4 text-blue-700" />
-                        Download Bag QR
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleEditDraftItem(item)}
-                        className="min-h-[42px] px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                        Edit
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeleteItemTarget(item)}
-                        className="min-h-[42px] min-w-[42px] rounded-xl border border-slate-300 bg-white text-red-600 hover:bg-red-50 hover:border-red-300 flex items-center justify-center ml-auto"
-                        aria-label={`Remove ${item.containerCode}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
+                        Fix
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Proof Photo Capture Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          {/* Proof Photo Capture Card (screen-only) */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 no-print">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -1147,8 +1105,8 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
             )}
           </div>
 
-          {/* Loading Complete Finalize Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          {/* Loading Complete Finalize Card (screen-only) */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 no-print">
             {items.length > 0 && nonOkItems.length > 0 && (
               <div className="bg-red-50 border border-red-300 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-red-900">
                 <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
@@ -1167,7 +1125,7 @@ export const VerifyTab: React.FC<VerifyTabProps> = ({
               type="button"
               onClick={handleFinalizeClick}
               disabled={items.length === 0 || nonOkItems.length > 0}
-              className="w-full min-h-[56px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
+              className="w-full min-h-[56px] rounded-full bg-[#10b981] hover:bg-emerald-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition shadow-sm"
             >
               <CheckCircle2 className="w-5 h-5" />
               {editingSlipId

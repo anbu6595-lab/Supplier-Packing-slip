@@ -351,9 +351,9 @@ export const AdminVerifyTab: React.FC<AdminVerifyTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onViewSlip(slip)}
-                        className="min-h-[42px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        className="min-h-[42px] px-4 rounded-full bg-[#0f172a] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
                       >
-                        <Printer className="w-4 h-4" />
+                        <Printer className="w-4 h-4 text-[#10b981]" />
                         Open Slip
                       </button>
                     </div>

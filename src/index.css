@@ -8,7 +8,7 @@
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    background-color: #F4F6F8;
+    background-color: #f1f5f9;
     color: #0F172A;
     overflow-x: hidden;
   }
@@ -17,9 +17,8 @@
     touch-action: manipulation;
   }
 
-  /* Smooth focus outlines for warehouse keyboards & barcode scanners */
   *:focus-visible {
-    outline: 2px solid #1D4ED8;
+    outline: 2px solid #0f172a;
     outline-offset: 2px;
   }
 }
@@ -32,15 +31,48 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Crisp compact A4 Packing Slip table styling (screen + print) */
+.packing-slip-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #000000;
+  background: #ffffff;
+}
+
+.packing-slip-table th,
+.packing-slip-table td {
+  border: 1px solid #000000;
+  padding: 6px 8px;
+  vertical-align: middle;
+}
+
+.packing-slip-table thead {
+  display: table-header-group;
+  background-color: #f1f5f9;
+}
+
+.packing-slip-table tfoot {
+  display: table-footer-group;
+}
+
+.packing-slip-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 10mm;
   }
 
-  body {
+  html, body {
     background: #FFFFFF !important;
     color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {
@@ -51,14 +83,41 @@
     display: block !important;
   }
 
+  .print-main-unwrapped {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
   .print-slip-sheet {
     box-shadow: none !important;
-    border: 1px solid #cbd5e1 !important;
+    border: none !important;
+    border-radius: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     position: static !important;
     overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+
+  .packing-slip-table th,
+  .packing-slip-table td {
+    border: 1px solid #000000 !important;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    line-height: 1.25 !important;
+  }
+
+  .packing-slip-table thead th {
+    background-color: #e2e8f0 !important;
+    font-weight: 700 !important;
+  }
+
+  .print-keep-together {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

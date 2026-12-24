@@ -83,7 +83,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ onInstalled 
         onClick={handleClick}
         aria-label="Install App / ஆப்பை இன்ஸ்டால் செய்க"
         title="Install App / ஆப்பை இன்ஸ்டால் செய்க"
-        className="min-h-[40px] px-2.5 sm:px-3.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
+        className="min-h-[40px] px-3 sm:px-4 rounded-full border border-emerald-400/60 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition shadow-sm"
       >
         <Download className="w-4 h-4 shrink-0" />
         <span className="hidden lg:inline">Install App / ஆப்பை இன்ஸ்டால் செய்க</span>

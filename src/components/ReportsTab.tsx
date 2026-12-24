@@ -174,15 +174,15 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-full">
             {(['ALL', 'OK', 'SHORTAGE', 'EXCESS'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                className={`min-h-[38px] px-3.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
                   statusFilter === st
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-[#0f172a] text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -195,9 +195,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             type="button"
             onClick={handleExportCsv}
             disabled={filteredSlips.length === 0}
-            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="min-h-[46px] px-5 rounded-full bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 text-[#10b981]" />
             Export CSV
           </button>
         </div>

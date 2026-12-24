@@ -14,6 +14,8 @@ export interface MasterPart {
   unitWeightG: number;
   /** Standard pieces per pallet. */
   palletQty: number;
+  /** Optional custom tolerance percentage override (e.g. 1.5). If undefined/<=0, auto rule applies. */
+  tolerancePct?: number;
   updatedAt: string;
 }
 

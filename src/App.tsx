@@ -53,10 +53,10 @@ interface ToastState {
 }
 
 const NAV_ITEMS: { id: TabId; labelEn: string; labelTa: string; icon: React.ReactNode }[] = [
-  { id: 'verify', labelEn: 'Verify', labelTa: 'சரிபார்ப்பு', icon: <Scale className="w-5 h-5" /> },
-  { id: 'reports', labelEn: 'Reports', labelTa: 'அறிக்கை', icon: <ClipboardList className="w-5 h-5" /> },
-  { id: 'master', labelEn: 'Master', labelTa: 'மாஸ்டர்', icon: <Database className="w-5 h-5" /> },
-  { id: 'admin', labelEn: 'Admin', labelTa: 'அட்மின்', icon: <ShieldCheck className="w-5 h-5" /> },
+  { id: 'verify', labelEn: 'Supplier Verify', labelTa: 'சப்ளையர் சரிபார்ப்பு', icon: <Scale className="w-5 h-5 shrink-0" /> },
+  { id: 'reports', labelEn: 'Report Log', labelTa: 'அறிக்கை பட்டியல்', icon: <ClipboardList className="w-5 h-5 shrink-0" /> },
+  { id: 'master', labelEn: 'Master Setup', labelTa: 'மாஸ்டர் அமைப்பு', icon: <Database className="w-5 h-5 shrink-0" /> },
+  { id: 'admin', labelEn: 'Admin Verify', labelTa: 'அட்மின் சரிபார்ப்பு', icon: <ShieldCheck className="w-5 h-5 shrink-0" /> },
 ];
 
 export default function App() {
@@ -243,69 +243,130 @@ export default function App() {
   }, []);
 
   const missingMasterCount = masterParts.filter((p) => !p.unitWeightG || p.unitWeightG <= 0).length;
+  const totalSavedContainers = slips.reduce((sum, s) => sum + s.items.length, 0);
+
+  const tabCounts: Record<TabId, number> = {
+    verify: draft.items.length,
+    reports: slips.length,
+    master: masterParts.length,
+    admin: totalSavedContainers,
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-slate-900">
-      {/* Clean Single-Row Top Bar Contract */}
-      <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 md:gap-6 no-print">
-        {/* Zone 1: Single-line brand wordmark */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('verify')}
-          className="text-sm sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink min-w-0 truncate"
-        >
-          Supplier Weight Check
-        </button>
+    <div className="min-h-screen flex flex-col bg-[#f1f5f9] text-slate-900">
+      {/* Dark Navy Brand Header (#0f172a) with Emerald Weighing Scale Badge */}
+      <header className="sticky top-0 z-30 bg-[#0f172a] border-b border-slate-800 shadow-md no-print">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          {/* Left: Emerald Scale Icon Badge + Bold White Title + Emerald Tamil Subtitle */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('verify')}
+            className="flex items-center gap-3 text-left min-w-0 group"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-[#10b981] text-white flex items-center justify-center shrink-0 shadow-sm group-hover:bg-emerald-400 transition">
+              <Scale className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-base sm:text-xl font-extrabold tracking-tight text-white leading-tight truncate">
+                Supplier Weight Verification
+              </div>
+              <div className="text-[11px] sm:text-xs font-semibold text-[#10b981] leading-snug truncate mt-0.5">
+                சப்ளையர் எடை சரிபார்ப்பு — Master Weight Fix
+              </div>
+            </div>
+          </button>
 
-        {/* Zone 2: Desktop single-line nav links */}
-        <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-semibold shrink-0">
+          {/* Right: Install App + New Slip Pill Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton
+              onInstalled={() =>
+                notify('App installed! / ஆப் இன்ஸ்டால் செய்யப்பட்டது', 'success')
+              }
+            />
+            <button
+              type="button"
+              onClick={handleRequestNewSlip}
+              className="min-h-[40px] px-3.5 sm:px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
+            >
+              <FilePlus2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">New Slip</span>
+              <span className="sm:hidden">New</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-5 print-main-unwrapped">
+        {/* 4 Rounded Card Navigation Tabs with Count Badge Pills */}
+        <nav
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 no-print"
+          aria-label="Workspace sections"
+        >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
+            const count = tabCounts[item.id];
+            const showMissingAlert = item.id === 'master' && missingMasterCount > 0;
+
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`relative py-4 whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[68px] rounded-2xl px-4 py-3 flex items-center justify-between gap-2.5 text-left transition active:scale-[0.99] border ${
                   active
-                    ? 'text-blue-700 font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#0f172a] border-[#0f172a] text-white shadow-md'
+                    : 'bg-white border-slate-200 text-slate-900 hover:border-slate-300 shadow-sm'
                 }`}
               >
-                {item.labelEn}
-                {item.id === 'master' && missingMasterCount > 0 && (
-                  <span className="ml-1.5 text-xs font-mono font-bold text-red-600">
-                    ({missingMasterCount})
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      active ? 'bg-white/12 text-[#10b981]' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {item.icon}
                   </span>
-                )}
-                {active && (
-                  <span className="absolute left-0 right-0 bottom-0 h-0.5 bg-blue-700 rounded-full" />
-                )}
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold leading-tight truncate">
+                      {item.labelEn}
+                    </div>
+                    <div
+                      className={`text-[11px] leading-snug truncate mt-0.5 ${
+                        active ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {item.labelTa}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Count Badge Pill */}
+                <div className="flex flex-col items-end shrink-0 gap-1">
+                  <span
+                    className={`min-w-[28px] px-2.5 py-0.5 rounded-full text-xs font-mono font-bold text-center tabular-nums ${
+                      active
+                        ? 'bg-[#10b981] text-slate-950'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                  {showMissingAlert && (
+                    <span
+                      className={`text-[10px] font-bold tabular-nums whitespace-nowrap ${
+                        active ? 'text-red-300' : 'text-red-600'
+                      }`}
+                    >
+                      {missingMasterCount} no wt
+                    </span>
+                  )}
+                </div>
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Install App + New Slip actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          <PWAInstallButton
-            onInstalled={() =>
-              notify('App installed! / ஆப் இன்ஸ்டால் செய்யப்பட்டது', 'success')
-            }
-          />
-          <button
-            type="button"
-            onClick={handleRequestNewSlip}
-            className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] transition"
-          >
-            <FilePlus2 className="w-4 h-4 shrink-0" />
-            <span>New Slip</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Area (generous bottom padding on mobile for fixed tab bar) */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-10 no-print">
         {activeTab === 'verify' && (
           <VerifyTab
             masterParts={masterParts}
@@ -316,65 +377,44 @@ export default function App() {
             onJumpToMasterPart={handleJumpToMasterPart}
             onJumpToMaster={() => setActiveTab('master')}
             onNotify={notify}
+            suppressInlinePrint={Boolean(printableSlip)}
           />
         )}
 
         {activeTab === 'reports' && (
-          <ReportsTab
-            slips={slips}
-            onViewSlip={(slip) => setPrintableSlip(slip)}
-            onEditSlip={handleEditFinalizedSlip}
-            onDeleteSlip={handleDeleteSlip}
-            onNotify={notify}
-          />
+          <div className="no-print">
+            <ReportsTab
+              slips={slips}
+              onViewSlip={(slip) => setPrintableSlip(slip)}
+              onEditSlip={handleEditFinalizedSlip}
+              onDeleteSlip={handleDeleteSlip}
+              onNotify={notify}
+            />
+          </div>
         )}
 
         {activeTab === 'master' && (
-          <MasterSetupTab
-            parts={masterParts}
-            onSaveParts={handleSaveMasterParts}
-            focusPartId={focusMasterPartId}
-            onClearFocusPart={() => setFocusMasterPartId(null)}
-            onNotify={notify}
-          />
+          <div className="no-print">
+            <MasterSetupTab
+              parts={masterParts}
+              onSaveParts={handleSaveMasterParts}
+              focusPartId={focusMasterPartId}
+              onClearFocusPart={() => setFocusMasterPartId(null)}
+              onNotify={notify}
+            />
+          </div>
         )}
 
         {activeTab === 'admin' && (
-          <AdminVerifyTab
-            slips={slips}
-            onViewSlip={(slip) => setPrintableSlip(slip)}
-            onNotify={notify}
-          />
+          <div className="no-print">
+            <AdminVerifyTab
+              slips={slips}
+              onViewSlip={(slip) => setPrintableSlip(slip)}
+              onNotify={notify}
+            />
+          </div>
         )}
       </main>
-
-      {/* Mobile Fixed Bottom Tab Bar (64px height; top+bottom <= 15% of viewport height) */}
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-4 h-16 pb-safe no-print"
-        aria-label="Primary navigation"
-      >
-        {NAV_ITEMS.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition ${
-                active ? 'text-blue-700 font-bold' : 'text-slate-500 font-medium'
-              }`}
-            >
-              {item.icon}
-              <span className="text-[11px] leading-none whitespace-nowrap">
-                {item.labelEn}
-                {item.id === 'master' && missingMasterCount > 0 && (
-                  <span className="text-red-600 font-bold"> *</span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
 
       {/* Printable Slip + QR Modal */}
       <PrintableSlipModal
